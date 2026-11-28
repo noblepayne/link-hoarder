@@ -125,6 +125,16 @@ sale campaign) — those are decided against live copy, not guessed here.
   the CSV with `sync-sponsorship-times`. `/tmp/data` tracks these separately as
   `:sponsors` and `:sponsor-times`. Never rewrite a shared campaign for one
   episode's copy — pin a sale campaign via `:campaign-titles`.
+- **Guest metadata conflicts: ask, don't guess** (Wes, 2026-11-28). When a doc
+  guest bio/href disagrees with the site people file, surface both and ask.
+  The long-term goal is for the doc to drive site updates; that plumbing does
+  not exist yet, so no silent precedence rule for now.
+- Members-only links are a separate pass; an episode with equal show/members
+  counts is simply not done yet, not a bug. For 695 the team will add them
+  later.
+- 695 sponsor set is assumed final for now (Nebula, Aura Frames, Namecheap
+  Black Friday; Hostinger parked). Wes re-checks sponsors and the stale-looking
+  Namecheap BF copy on 2026-11-29 — revisit if he changes either.
 
 ## Proven gotchas (all in code comments + tests — this is the index)
 
