@@ -135,6 +135,10 @@ sale campaign) — those are decided against live copy, not guessed here.
 - 695 sponsor set is assumed final for now (Nebula, Aura Frames, Namecheap
   Black Friday; Hostinger parked). Wes re-checks sponsors and the stale-looking
   Namecheap BF copy on 2026-11-29 — revisit if he changes either.
+- **695 doc/preview approved shippable 2026-11-29 (Wes).** v008 is the
+  accepted preview version on R2; no further doc edits expected. The edited
+  audio does not exist yet — remaining work is the Ads/Premium CSVs and FLACs,
+  chapters, sponsor retime, audio upload/verify, then publish on approval.
 
 ## Proven gotchas (all in code comments + tests — this is the index)
 
