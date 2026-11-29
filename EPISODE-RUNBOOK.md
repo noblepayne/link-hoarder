@@ -68,6 +68,19 @@ Verify before anything is pushed:
 Gate: title/description/tags/links correct in the preview. Cheap to fix here,
 expensive everywhere below.
 
+**Version every preview pull.** The four preview files are overwritten in
+place, so after each refresh freeze a numbered copy and rebuild the index:
+
+```bash
+python3 scripts/version-previews.py 695     # dir defaults to /tmp/opencode/preview695
+# => file:///tmp/opencode/preview695/index.html
+```
+
+Each `versions/vNNN/` holds frozen show/members HTML, both link markdown files
+and `meta.json`. The index shows the title, link count and a diff from the
+previous pull (title, description, tags, links added/removed, picks) — that's
+how the team can tell what changed without comparing files by hand.
+
 **Picks contract (feed dependency).** Every pick in the `## Picks` section must
 be a heading-level link whose title starts with `Pick:` (or `Bonus Pick:`,
 `Double Pick:`). The feed's `jb:pick` detection keys on that prefix, so an
