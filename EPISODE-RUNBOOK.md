@@ -81,6 +81,23 @@ and `meta.json`. The index shows the title, link count and a diff from the
 previous pull (title, description, tags, links added/removed, picks) — that's
 how the team can tell what changed without comparing files by hand.
 
+**Publishing the previews** (optional, public and temporary): feed-fusion's R2
+bucket `feeds` is served at `feeds.jupiterbroadcasting.com`, so a GUID-named
+prefix is easy for the team to open and hard to stumble onto:
+
+```bash
+./scripts/publish-previews.sh 695 <lup-guid> lup /tmp/opencode/preview695
+# => https://feeds.jupiterbroadcasting.com/previews/lup/<guid>/
+./scripts/prune-previews.sh 695 <lup-guid> lup                    # one episode
+./scripts/prune-previews.sh --older-than 14 lup                   # bulk expiry
+```
+
+Creds come from feed-fusion's `.env` (never this repo); upload uses
+`s5cmd --endpoint-url https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com`, matching
+`update_feed.sh`. Mutable keys get `Cache-Control: no-cache`, frozen version
+keys a one-day TTL. R2 public access is a bucket setting — no ACLs and no
+Access rule; treat the URL as public and prune it when the episode wraps.
+
 **Picks contract (feed dependency).** Every pick in the `## Picks` section must
 be a heading-level link whose title starts with `Pick:` (or `Bonus Pick:`,
 `Double Pick:`). The feed's `jb:pick` detection keys on that prefix, so an
