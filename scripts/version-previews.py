@@ -55,10 +55,11 @@ def diff(prev, cur):
         out.append(f"tags {len(prev['tags'])} → {len(cur['tags'])}"
                    + (f" (+{', '.join(added)})" if added else "")
                    + (f" (-{', '.join(removed)})" if removed else ""))
-    p_urls = {u for _, u in prev["links"]}
-    c_urls = {u for _, u in cur["links"]}
-    added = [t for t, u in cur["links"] if u not in p_urls]
-    removed = [t for t, u in prev["links"] if u not in c_urls]
+    # Compare (title, url) pairs: a title-only edit still changed the feed.
+    p_pairs = {(t, u) for t, u in prev["links"]}
+    c_pairs = {(t, u) for t, u in cur["links"]}
+    added = [t for t, u in cur["links"] if (t, u) not in p_pairs]
+    removed = [t for t, u in prev["links"] if (t, u) not in c_pairs]
     if added or removed:
         out.append(f"links {len(prev['links'])} → {len(cur['links'])}"
                    + (f"; + {', '.join(added[:8])}" if added else "")
