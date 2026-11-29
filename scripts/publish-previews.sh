@@ -79,7 +79,7 @@ for version in "$DIR"/versions/v[0-9][0-9][0-9]; do
       *.md)   ct="text/markdown; charset=utf-8" ;;
       *)      ct="application/octet-stream" ;;
     esac
-    put "$f" "$BUCKET/$name/$(basename "$f")" "$ct" "public, max-age=86400"
+    put "$f" "$BUCKET/versions/$name/$(basename "$f")" "$ct" "public, max-age=86400"
   done
 done
 
