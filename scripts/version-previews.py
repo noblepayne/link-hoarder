@@ -14,6 +14,7 @@ Usage: python3 scripts/version-previews.py EP [dir]
 """
 
 import datetime
+import hashlib
 import html
 import json
 import pathlib
@@ -87,21 +88,30 @@ def main():
     versions = directory / "versions"
     versions.mkdir(parents=True, exist_ok=True)
     existing = sorted(p for p in versions.glob("v[0-9][0-9][0-9]") if p.is_dir())
-    n = 1 if not existing else int(existing[-1].name[1:]) + 1
-    target = versions / f"v{n:03d}"
-    target.mkdir()
-    stamp = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-
     saved = {"show.html": "show", "members.html": "members",
              "links.md": "links", "links-members.md": "links-members"}
-    for filename, kind in saved.items():
-        shutil.copy2(directory / names[kind], target / filename)
+    fingerprint = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+    current_hashes = {f: fingerprint(directory / names[k]) for f, k in saved.items()}
+    unchanged = bool(existing) and all(
+        (existing[-1] / f).exists() and fingerprint(existing[-1] / f) == h
+        for f, h in current_hashes.items())
 
-    meta = parse({kind: target / filename for filename, kind in saved.items()})
-    meta["saved"] = stamp
-    meta["version"] = f"v{n:03d}"
-    (target / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2),
-                                      encoding="utf-8")
+    stamp = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    if unchanged:
+        # An identical refresh is not a new pull — don't bury real changes in
+        # duplicates. Just rebuild the index with the existing snapshots.
+        n = int(existing[-1].name[1:])
+    else:
+        n = 1 if not existing else int(existing[-1].name[1:]) + 1
+        target = versions / f"v{n:03d}"
+        target.mkdir()
+        for filename, kind in saved.items():
+            shutil.copy2(directory / names[kind], target / filename)
+        meta = parse({kind: target / filename for filename, kind in saved.items()})
+        meta["saved"] = stamp
+        meta["version"] = f"v{n:03d}"
+        (target / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2),
+                                          encoding="utf-8")
 
     rows = []
     previous = None
@@ -148,7 +158,8 @@ Each numbered row is a frozen pull; "change" compares it with the one before.</p
 """
     (directory / "index.html").write_text(index, encoding="utf-8")
     print(f"file://{directory}/index.html")
-    print(f"snapshot: {target}")
+    print("snapshot: " + ("unchanged, index rebuilt" if unchanged
+                          else str(versions / f"v{n:03d}")))
 
 
 if __name__ == "__main__":
