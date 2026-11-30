@@ -75,6 +75,16 @@ lands, and `:campaign` may change at `apply-plan!` time (e.g. Hostinger's
 sale campaign) — those are decided against live copy, not guessed here.
 
 ## Episode state (all live, all verified on public pages)
+- **695 "Crouching Echo, Hidden Mouse" — LIVE 2026-11-29 17:00 PST, both
+  feeds together.** LUP `fa444ec0-99c3-4478-a597-b3bfd3c60f3b` / adfree
+  `5e641ffe-338c-48be-a22f-78ac174bdc17`. Doc
+  https://h.docs.lol/MWH203n6RcOsCylmAmZ9uQ. 44 links both feeds (47 members),
+  56 tags, 5/5 chapters each feed's own CSV, audio verified on the first pass.
+  Sponsors: Nebula 1m14s, Aura Frames 33m16s (CSV name matched this week),
+  Namecheap 0s (dynamic). Doc/preview v008 was approved before the audio
+  landed; publish date taken from the Pacific clock (file mtimes said Nov 30
+  UTC) — see gotcha 12. Previews hosted publicly on R2 under a GUID prefix.
+
 - **694 "First Class Citizen" — LIVE 2026-11-22 16:30 PST, both feeds
   together.** LUP `3a6bfa32-e8f6-4294-8063-48db521d2092` / adfree
   `74d2e017-2460-496b-9dc2-0dc3270413b8`. Doc
