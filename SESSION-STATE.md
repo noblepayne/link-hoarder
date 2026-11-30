@@ -130,6 +130,10 @@ sale campaign) — those are decided against live copy, not guessed here.
   the parser, because the site renders the title as a heading. Script stays blank.
 - Every doc update = full resync (meta + links) + fresh previews.
 - Publish approval always required. Never auto-publish.
+- **feed-fusion is the source of truth** (Wes, 2026-11-30): episode identity,
+  provenance, archive receipts and feed/R2 sidecars live there. This repo is
+  the Fireside adapter plus the doc scraper; when they disagree, feed-fusion
+  wins, and new cross-cutting features go to feed-fusion, not here.
 - Sponsor prep is two steps when the Ads CSV is late: attach all sponsors at
   `0s` with the right campaigns, let the team verify the list, then retime from
   the CSV with `sync-sponsorship-times`. `/tmp/data` tracks these separately as
