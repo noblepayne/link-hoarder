@@ -181,7 +181,13 @@ sale campaign) — those are decided against live copy, not guessed here.
    `unpublishable-link?` now drops private/loopback/CGNAT/.local addresses
    alongside h.docs.lol; if a new internal endpoint appears, extend that
    predicate, not the doc.
-12. `sync-sponsorship-times` matches the Ads CSV name to the Fireside sponsor
+12. **Publish date comes from `TZ=America/Los_Angeles date` at publish time**,
+   snapped down to the quarter hour. Editor file mtimes are UTC and can read
+   as the next day (695 files said Nov 30 while Pacific time was still Nov 29
+   17:01), and session "today" headers have been wrong too — neither is a
+   source for the publish timestamp. Wes flagged that earlier dates were off.
+
+13. `sync-sponsorship-times` matches the Ads CSV name to the Fireside sponsor
    title EXACTLY. 694's CSV says "Aura", the doc and sponsor say "Aura Frames",
    so the helper finds no row — retime that one by sponsorship guid with
    `set-sponsorship-timecode`. "Aura Frames" is the canonical name (Wes,
