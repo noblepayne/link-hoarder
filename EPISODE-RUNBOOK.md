@@ -320,6 +320,42 @@ four rows are attached, `:sponsor-times` stays `:pending` until a fixed-slot
 sponsor has a non-empty timecode. A payload with `:sponsors :ok` but
 `:sponsor-times :pending` is expected mid-prep, not an error.
 
+### 5d. Embedded vs dynamic placements (how sponsor copy propagates)
+
+Fireside campaigns are mutable and shared, so editing a campaign's message
+changes **every episode that references it**, including published ones. That is
+sometimes right and sometimes not, and the deciding question is not "should
+this be shared?" but **where the read physically lives**.
+
+| Placement | What it means | Editing the campaign |
+|---|---|---|
+| **Embedded** | The sponsor read is baked into that episode's master audio. Aura Frames, Quince, and the Hostinger reads live here. | Safe and usually desirable. The audio cannot change, so the page copy going stale is the worse outcome. Sharing the campaign is the point: when a deal ends, every page should stop advertising it. |
+| **Dynamic** | ART19 inserts the read at request time; the mp3 is assembled per listener. | Dangerous. Whatever the campaign says today is what a listener hears. Do not rewrite a dynamic campaign to reflect a new deal — make a variant (or new campaign) instead. |
+
+A sponsor can appear both ways in different episodes; judge per placement, not
+per sponsor.
+
+**Reading the hybrid signals.** `plan-sponsors` reports an action per sponsor:
+
+- `:attach` — new row, nothing shared changes.
+- `:attach+message` — the attach is fine, **but the message write hits every
+  published episode using that campaign**. Check the placement before applying:
+  embedded → proceed; dynamic with published attachments → stop and ask Wes.
+- `:message` — same warning, with no attach.
+
+**Retiring dynamic campaigns.** An embedded campaign is inert and can be left
+alone indefinitely. A dynamic one should stop existing when the flight ends —
+preferably by detaching it from still-serving episodes and deleting the
+campaign, not by editing its copy, otherwise it lingers as an offer nobody
+intends to honour. This policy is **not settled**; treat it as an open question
+and ask, rather than inventing a default.
+
+**Placement is not yet recorded.** The Ads CSV already distinguishes a named
+sponsor row (embedded read) from a `Dynamic N` marker (dynamic insert), but
+neither `/tmp/data` nor the episode EDN keeps that distinction. Until it does,
+determine placement from the CSV each time and say which one you assumed.
+
+
 **Three editions, two published.** LUP and ad-free **share the same links**
 (`:scope :show`). The members/bootleg edition is a third thing: it gets the
 extra above-the-line links (`:scope :all`) and is **not published yet**. Never

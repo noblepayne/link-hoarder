@@ -143,6 +143,15 @@ sale campaign) — those are decided against live copy, not guessed here.
   guest bio/href disagrees with the site people file, surface both and ask.
   The long-term goal is for the doc to drive site updates; that plumbing does
   not exist yet, so no silent precedence rule for now.
+- **Sponsor copy propagation is decided by placement** (Wes, 2026-11-30):
+  embedded reads (baked into the master) may share a campaign and should be
+  updated as the deal changes — past pages are meant to follow. Dynamic
+  (ART19-inserted) campaigns must not be rewritten for a new deal; variant
+  them. Full rule in `EPISODE-RUNBOOK.md` §5d.
+- **When unsure, ask Wes.** This sponsor/campaign ontology is new and still
+  being worked out; do not infer policy from a single data point (paid for
+  2026-11-30: a correct copy change was briefly "fixed" back to the old sale
+  text because it looked like collateral damage).
 - Members-only links are a separate pass; an episode with equal show/members
   counts is simply not done yet, not a bug. For 695 the team will add them
   later.
