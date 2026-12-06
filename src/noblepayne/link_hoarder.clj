@@ -158,19 +158,38 @@
     (strip-tracking-params (str "https://" href))
     (strip-tracking-params href)))
 
+(defn- dedup-key
+  "Identity used to collapse duplicates within one scope.
+
+  A trailing slash is a different href but the same page: the doc routinely
+  lists `https://pelican.dev` under a heading and `https://pelican.dev/` in a
+  later section, and posting both makes the feed look sloppy. Everything after
+  the path (query, fragment) is significant and kept."
+  [href]
+  (if (string? href)
+    (let [m (re-find #"(?i)^(https?://[^/?#]+)([^?#]*)(.*)$" href)]
+      (if m
+        (str (nth m 1) (str/replace (nth m 2) #"/+$" "") (nth m 3))
+        href))
+    href))
+
 (defn dedup-links
-  "Normalize hrefs, then remove duplicates by :href, preserving document
-  order. First occurrence wins, kept with its normalized href — so a bare
-  domain and its https:// twin collapse to one link instead of posting
-  twice (or dropping once)."
+  "Normalize hrefs, then remove duplicates within this list, preserving
+  document order. First occurrence wins, kept with its normalized href — so a
+  bare domain and its https:// twin collapse to one link instead of posting
+  twice (or dropping once), and a trailing slash does not create a second row.
+
+  Scope is per-list by design: the members set is not deduped against the
+  public set, because the two editions are allowed to overlap."
   [links]
   (let [seen (volatile! #{})]
     (vec
      (filter (fn [link]
-               (let [href (normalize-href (:href link))]
-                 (if (contains? @seen href)
+               (let [href (normalize-href (:href link))
+                     k (dedup-key href)]
+                 (if (contains? @seen k)
                    false
-                   (do (vswap! seen conj href) true))))
+                   (do (vswap! seen conj k) true))))
              (map #(update % :href normalize-href) links)))))
 
 (defn internal-link?

@@ -27,6 +27,20 @@
     (is (= [{:href "x"}]
            (dedup-links [{:href "x"}]))))
 
+  (testing "trailing slash is the same page, not a second link"
+    (is (= [{:href "https://pelican.dev/"}]
+           (dedup-links [{:href "https://pelican.dev/"}
+                         {:href "https://pelican.dev"}]))))
+
+  (testing "a distinct path is not collapsed onto its parent"
+    (is (= 2 (count (dedup-links [{:href "https://x.test/a"}
+                                  {:href "https://x.test/a/b"}])))))
+
+  (testing "query and fragment stay significant"
+    (is (= 3 (count (dedup-links [{:href "https://x.test/s?q=1"}
+                                  {:href "https://x.test/s?q=2"}
+                                  {:href "https://x.test/s#top"}])))))
+
   (testing "all same href"
     (is (= [{:href "a"}]
            (dedup-links [{:href "a"} {:href "a"} {:href "a"}]))))
