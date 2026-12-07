@@ -75,6 +75,17 @@ lands, and `:campaign` may change at `apply-plan!` time (e.g. Hostinger's
 sale campaign) — those are decided against live copy, not guessed here.
 
 ## Episode state (all live, all verified on public pages)
+- **696 "Pickled Picks for Picky People" — LIVE 2026-12-06 17:00 PST, both
+  feeds together.** LUP `6ef08223-50d0-4e3a-9c1b-e8aa6d9c6028` / adfree
+  `cb5bc712-01b9-4bf8-98b8-96523819ef8c`. Doc
+  https://h.docs.lol/Ly6kMJwjQKCH2KvWhgYk7Q. 35 links both feeds (69 members),
+  79 tags, 5/5 chapters each feed's own CSV, audio verified first pass.
+  Sponsors: Nebula 52s, Aura Frames 30m51s (CSV says "Aura" — retimed by guid),
+  Quince 0s, Namecheap 0s. Quince was onboarded this episode. Namecheap copy
+  was rewritten deliberately so past pages stop advertising a finished sale —
+  see runbook §5d. Scraper gained trailing-slash dedupe (per scope only; the
+  two editions are not deduped against each other).
+
 - **695 "Crouching Echo, Hidden Mouse" — LIVE 2026-11-29 17:00 PST, both
   feeds together.** LUP `fa444ec0-99c3-4478-a597-b3bfd3c60f3b` / adfree
   `5e641ffe-338c-48be-a22f-78ac174bdc17`. Doc
