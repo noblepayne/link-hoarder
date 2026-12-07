@@ -1473,6 +1473,47 @@
                         {:campaign campaign-id :expected message :stored stored}))))
     true))
 
+(defn- campaign-field
+  "Read a single named control straight off a campaign edit page."
+  [client podcast sponsor-id campaign-id field]
+  (let [{:keys [form-id page]} (campaign-edit client podcast sponsor-id campaign-id)]
+    (get (successful-controls page form-id) field)))
+
+(defn campaign-url
+  "The URL stored on a campaign, or nil."
+  [client podcast sponsor-id campaign-id]
+  (campaign-field client podcast sponsor-id campaign-id "campaign[url]"))
+
+(defn set-campaign-url!
+  "Replace a campaign's URL, leaving every other field as it is.
+
+  Same full-form mirror as set-campaign-message!: the edit form patches the
+  whole record, so the existing controls are resent with only campaign[url]
+  overridden.
+
+  Why this exists: sponsors are parsed for the site from the episode page, so
+  a campaign URL missing its path (namecheap.promo instead of
+  namecheap.promo/unplugged) ships a bare domain to every episode using that
+  campaign. The feed side keeps whatever the doc said, which is what makes the
+  two disagree."
+  [{:keys [client podcast sponsor-id campaign-id url]}]
+  (when (str/blank? url)
+    (throw (ex-info "Campaign URL must not be blank" {:campaign campaign-id})))
+  (let [{:keys [base form-id page]} (campaign-edit client podcast sponsor-id campaign-id)
+        controls (successful-controls page form-id)
+        response (http/post base {:http-client client
+                                  :throw-exceptions false
+                                  :form-params (assoc controls "campaign[url]" url)})]
+    (when-not (<= 200 (:status response) 302)
+      (throw (ex-info "Failed to update campaign URL"
+                      {:status (:status response) :campaign campaign-id})))
+    ;; Re-read, never trust the POST status.
+    (let [stored (campaign-url client podcast sponsor-id campaign-id)]
+      (when-not (= (str/trim (str stored)) (str/trim (str url)))
+        (throw (ex-info "Campaign URL did not persist"
+                        {:campaign campaign-id :expected url :stored stored}))))
+    true))
+
 (defn episode-lock-file
   "Path of the mutual-exclusion lock for one episode's audio flow."
   [episode-guid]
