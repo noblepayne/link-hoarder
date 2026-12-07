@@ -1531,20 +1531,19 @@
     (when-not (contains? known campaign-id)
       (throw (ex-info "Unknown campaign for this sponsor"
                       {:campaign campaign-id :known (vec (keys known))}))))
-  (let [; the campaign must exist under this sponsor before we delete anything
-        _ (campaign-edit client podcast sponsor-id campaign-id)
-        ;; Hickory's serialisation reorders attributes, so the delete anchor is
-        ;; matched on the RAW edit page instead.
-        raw (str (:body (http/request {:method :get :http-client client
-                                       :url (str/join "/" [FIRESIDE-BASE-URL "podcasts" podcast
-                                                           "sponsors" sponsor-id
-                                                           "campaigns" campaign-id "edit"])})))
-        delete-href (some-> (re-find #"data-method=\"delete\"\s+href=\"([^\"]+)\"" raw)
-                            second)
+  (let [{:keys [page]} (campaign-edit client podcast sponsor-id campaign-id)
+        ;; Read the page as DATA, not as a string. (str page) prints the Hiccup
+        ;; node as EDN (`{:tag :a, :attrs {:data-method "delete" ...}}`), so a
+        ;; regex written against HTML attributes cannot match it.
+        delete-href (some-> (first (filter #(= "delete" (get-in % [:attrs :data-method]))
+                                           (hs/select (hs/tag :a) page)))
+                            (get-in [:attrs :href]))
         _ (when-not delete-href
             (throw (ex-info "No delete affordance on the campaign page"
                             {:campaign campaign-id})))
-        token (second (re-find #"name=\"csrf-token\" content=\"([^\"]+)\"" raw))
+        token (some-> (first (filter #(= "csrf-token" (get-in % [:attrs :name]))
+                                     (hs/select (hs/tag :meta) page)))
+                      (get-in [:attrs :content]))
         _ (when-not token
             (throw (ex-info "No CSRF token on the campaign page" {:campaign campaign-id})))
         url (if (str/starts-with? delete-href "http") delete-href
