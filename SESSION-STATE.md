@@ -221,7 +221,17 @@ sale campaign) — those are decided against live copy, not guessed here.
    17:01), and session "today" headers have been wrong too — neither is a
    source for the publish timestamp. Wes flagged that earlier dates were off.
 
-13. `sync-sponsorship-times` matches the Ads CSV name to the Fireside sponsor
+13. **`(str hickory-node)` is EDN, not HTML.** A parsed Fireside page prints as
+   `{:tag :a, :attrs {:data-method "delete", :href "..."}}`. A regex written
+   against HTML attributes (`data-method="delete" href="..."`) matches nothing
+   and fails silently — paid for 2026-12-07 in `delete-campaign!`, where the
+   first "fix" was a raw-HTML refetch based on a wrong diagnosis (attribute
+   reordering) that the probe disproved. Read parsed pages as data
+   (`hs/select` + `:attrs`); the helpers `delete-anchor-href` /
+   `meta-csrf-token` exist for exactly this, with tests that fail on the
+   string-matching version.
+
+14. `sync-sponsorship-times` matches the Ads CSV name to the Fireside sponsor
    title EXACTLY. 694's CSV says "Aura", the doc and sponsor say "Aura Frames",
    so the helper finds no row — retime that one by sponsorship guid with
    `set-sponsorship-timecode`. "Aura Frames" is the canonical name (Wes,

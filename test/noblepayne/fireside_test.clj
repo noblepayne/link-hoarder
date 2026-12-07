@@ -5,7 +5,11 @@
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.string :as str]
             [hato.client :as http]
+            [hickory.core :as hickory]
             [noblepayne.fireside :as f]))
+
+(defn- page-of [html]
+  (hickory/as-hickory (hickory/parse html)))
 
 ;; ------------------------------------------- pre-existing regressions
 
@@ -1128,3 +1132,46 @@
           (is (false? (:created? r)))
           (is (= "EXISTING" (:sponsor-guid r)))
           (is (zero? @posted)))))))
+
+;; ------------------------------------------- reading parsed pages as data
+
+(deftest delete-anchor-read-as-data-test
+  ;; 2026-12-07: delete-campaign! matched `data-method="delete"\s+href="` against
+  ;; (str page) and silently found nothing, because that prints the Hiccup node
+  ;; as EDN. These cases pin the data path so attribute order and quoting can
+  ;; never matter again.
+  (testing "attributes in source order"
+    (is (= "/podcasts/p/sponsors/s/campaigns/c-1"
+           (f/delete-anchor-href
+            (page-of "<a class=\"x\" data-method=\"delete\" href=\"/podcasts/p/sponsors/s/campaigns/c-1\">Delete</a>")))))
+  (testing "href written BEFORE data-method — order must not matter"
+    (is (= "/c-2"
+           (f/delete-anchor-href
+            (page-of "<a href=\"/c-2\" rel=\"nofollow\" data-method=\"delete\">Delete</a>")))))
+  (testing "single-quoted attributes and uppercase tags"
+    (is (= "/c-3"
+           (f/delete-anchor-href (page-of "<A HREF='/c-3' data-method='delete'>Delete</A>")))))
+  (testing "an anchor with a different method is not the delete affordance"
+    (is (nil? (f/delete-anchor-href
+               (page-of "<a data-method=\"post\" href=\"/c-4\">Save</a>")))))
+  (testing "no affordance yields nil"
+    (is (nil? (f/delete-anchor-href (page-of "<a href=\"/x\">x</a>"))))))
+
+(deftest meta-csrf-token-read-as-data-test
+  (testing "finds the token whatever the attribute order"
+    (is (= "tok-1" (f/meta-csrf-token
+                    (page-of "<meta name=\"csrf-token\" content=\"tok-1\">"))))
+    (is (= "tok-2" (f/meta-csrf-token
+                    (page-of "<meta content=\"tok-2\" name=\"csrf-token\">")))))
+  (testing "missing meta yields nil"
+    (is (nil? (f/meta-csrf-token (page-of "<meta charset=\"utf-8\">"))))))
+
+(deftest parsed-page-prints-as-edn-not-html-test
+  ;; The trap itself, made executable: if this ever starts printing HTML, the
+  ;; streaming/string-matching strategy would need rethinking, not just this test.
+  (let [page (page-of "<a data-method=\"delete\" href=\"/c\">Delete</a>")]
+    (testing "printed node is EDN data, not HTML"
+      (is (str/includes? (str page) ":data-method"))
+      (is (not (str/includes? (str page) "data-method=\"delete\""))))
+    (testing "the data path still works on the same node"
+      (is (= "/c" (f/delete-anchor-href page))))))

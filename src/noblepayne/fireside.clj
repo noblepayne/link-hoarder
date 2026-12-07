@@ -1514,6 +1514,28 @@
                         {:campaign campaign-id :expected url :stored stored}))))
     true))
 
+(defn- element-with-attr
+  "First `tag` element in a parsed page whose attribute `k` equals `v`.
+
+  Reads the Hickory node as DATA. Never string-match a parsed page: (str node)
+  prints EDN (`{:tag :a, :attrs {:data-method \"delete\"}}`), so a regex
+  written against HTML attributes silently matches nothing."
+  [page tag k v]
+  (first (filter #(= v (get-in % [:attrs k])) (hs/select (hs/tag tag) page))))
+
+(defn delete-anchor-href
+  "Delete affordance on a Fireside edit page, or nil. Spelled out as data so
+  attribute ORDER and quoting style cannot matter."
+  [page]
+  (some-> (element-with-attr page :a :data-method "delete")
+          (get-in [:attrs :href])))
+
+(defn meta-csrf-token
+  "CSRF token from the page's meta tag, or nil."
+  [page]
+  (some-> (element-with-attr page :meta :name "csrf-token")
+          (get-in [:attrs :content])))
+
 (defn delete-campaign!
   "Delete one campaign and confirm it is gone from the campaigns index.
 
@@ -1532,18 +1554,11 @@
       (throw (ex-info "Unknown campaign for this sponsor"
                       {:campaign campaign-id :known (vec (keys known))}))))
   (let [{:keys [page]} (campaign-edit client podcast sponsor-id campaign-id)
-        ;; Read the page as DATA, not as a string. (str page) prints the Hiccup
-        ;; node as EDN (`{:tag :a, :attrs {:data-method "delete" ...}}`), so a
-        ;; regex written against HTML attributes cannot match it.
-        delete-href (some-> (first (filter #(= "delete" (get-in % [:attrs :data-method]))
-                                           (hs/select (hs/tag :a) page)))
-                            (get-in [:attrs :href]))
+        delete-href (delete-anchor-href page)
         _ (when-not delete-href
             (throw (ex-info "No delete affordance on the campaign page"
                             {:campaign campaign-id})))
-        token (some-> (first (filter #(= "csrf-token" (get-in % [:attrs :name]))
-                                     (hs/select (hs/tag :meta) page)))
-                      (get-in [:attrs :content]))
+        token (meta-csrf-token page)
         _ (when-not token
             (throw (ex-info "No CSRF token on the campaign page" {:campaign campaign-id})))
         url (if (str/starts-with? delete-href "http") delete-href
