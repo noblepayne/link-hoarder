@@ -1514,6 +1514,54 @@
                         {:campaign campaign-id :expected url :stored stored}))))
     true))
 
+(defn delete-campaign!
+  "Delete one campaign and confirm it is gone from the campaigns index.
+
+  The campaign edit page carries its own delete affordance (an anchor with
+  data-method=\"delete\" pointing at the campaign URL), so this replays that
+  rather than inventing a route. Used to clear variants that were created for
+  an episode and then folded back into the shared campaign.
+
+  Refuses when the campaign is unknown to the sponsor, so a mistyped UUID
+  cannot silently no-op. Caller is responsible for having checked that no
+  sponsorship still references it — deleting an attached campaign would leave
+  the episode rows pointing at nothing."
+  [{:keys [client podcast sponsor-id campaign-id]}]
+  (let [known (campaigns-by-sponsor client podcast sponsor-id)]
+    (when-not (contains? known campaign-id)
+      (throw (ex-info "Unknown campaign for this sponsor"
+                      {:campaign campaign-id :known (vec (keys known))}))))
+  (let [; the campaign must exist under this sponsor before we delete anything
+        _ (campaign-edit client podcast sponsor-id campaign-id)
+        ;; Hickory's serialisation reorders attributes, so the delete anchor is
+        ;; matched on the RAW edit page instead.
+        raw (str (:body (http/request {:method :get :http-client client
+                                       :url (str/join "/" [FIRESIDE-BASE-URL "podcasts" podcast
+                                                           "sponsors" sponsor-id
+                                                           "campaigns" campaign-id "edit"])})))
+        delete-href (some-> (re-find #"data-method=\"delete\"\s+href=\"([^\"]+)\"" raw)
+                            second)
+        _ (when-not delete-href
+            (throw (ex-info "No delete affordance on the campaign page"
+                            {:campaign campaign-id})))
+        token (second (re-find #"name=\"csrf-token\" content=\"([^\"]+)\"" raw))
+        _ (when-not token
+            (throw (ex-info "No CSRF token on the campaign page" {:campaign campaign-id})))
+        url (if (str/starts-with? delete-href "http") delete-href
+                (str FIRESIDE-BASE-URL delete-href))
+        resp (http/post url {:http-client client :throw-exceptions false
+                             :form-params {"authenticity_token" token
+                                           "_method" "delete"}})]
+    (when-not (<= 200 (:status resp) 399)
+      (throw (ex-info "Failed to delete campaign"
+                      {:status (:status resp) :campaign campaign-id})))
+    ;; Re-read the index, never trust the POST status.
+    (let [after (campaigns-by-sponsor client podcast sponsor-id)]
+      (when (contains? after campaign-id)
+        (throw (ex-info "Campaign still present after delete"
+                        {:campaign campaign-id}))))
+    true))
+
 (defn episode-lock-file
   "Path of the mutual-exclusion lock for one episode's audio flow."
   [episode-guid]
