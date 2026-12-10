@@ -517,6 +517,84 @@ Validation is strict: unknown status throws; minutes must be exactly
   `fetch-chapter-ids`/`delete-chapter` loop in step 4, re-sync once.
 - Links: purge + re-add is safe (destroys hand-edits, nothing else).
 
+## 9. Cleanup and archive (after the episode ships)
+
+The workdir is staging, not storage. Once both feeds are published and the
+public pages verify, the episode's masters go off-box and the staging area
+returns to empty. Until this runs, the masters exist on exactly one disk.
+
+**Order matters.** Each step deletes something the next step depends on, so do
+them top to bottom.
+
+1. **`download.zip`** — the editor's bundle. Extract it, then prove it is a
+   duplicate before deleting it:
+
+   ```bash
+   cd ~/Downloads && unzip -o download.zip -d workdir/
+   for f in <extracted names>; do
+     a=$(sha256sum "workdir/$f" | cut -d' ' -f1)
+     b=$(unzip -p download.zip "$f" | sha256sum | cut -d' ' -f1)
+     [ "$a" = "$b" ] && echo "MATCH $f" || echo "DIFF $f"
+   done
+   ```
+
+   Every line must read MATCH. Any DIFF means the zip is not a pure duplicate —
+   stop and investigate. Only then `rm download.zip`.
+
+2. **Archive the masters** — this is the step that gets the FLACs and CSVs off
+   the laptop:
+
+   ```bash
+   cd ~/src/feed-fusion        # the archive tooling lives here, not in link-hoarder
+   ./scripts/archive-episode.sh EP lup            # add --dry-run to preview
+   ./scripts/verify-archive.sh EP lup             # manifest check
+   ./scripts/verify-archive.sh EP lup --full      # pull back and hash (slow)
+   ```
+
+   `archive-episode.sh` stages the FLACs + CSVs into `workdir/done/<EP>/`,
+   writes `manifest.sha256` + `manifest.json`, rsyncs to
+   `<ARCHIVE_REMOTE>/<show>/<EP>/`, verifies the remote bytes, and only then
+   deletes the local copies and writes the receipt to
+   `feed-fusion/archive/<show>/<EP>.{json,sha256}`. Failure at any point leaves
+   the staging dir intact and the run is resumable.
+
+   The remote is a restricted rsync.net shell — no redirects, no `sha256sum` —
+   so verification uses rsync's own `--checksum` dry run over the wire.
+
+3. **Receipt** — commit it; it is the independent record of what was archived,
+   where, and with which hashes:
+
+   ```bash
+   cd ~/src/feed-fusion && git add archive/lup/EP.json archive/lup/EP.sha256
+   ```
+
+4. **MP3s** — derived from the FLACs and already uploaded and chapter-verified
+   on both feeds, so they are disposable once step 2's receipt exists:
+
+   ```bash
+   rm ~/Downloads/workdir/"Linux Unplugged EP (Ads).mp3" \
+      ~/Downloads/workdir/"Linux Unplugged EP (Premium).mp3"
+   ```
+
+5. **Confirm empty** — `workdir/done/` should be empty (the script removes its
+   own staging dir) and `~/Downloads/workdir/` should hold no `EP` files.
+
+**What must NOT be deleted**
+
+- The FLACs before step 2 verifies. They are the only copy of the master.
+- Anything in `done/` while a run has failed; that is the resumable state.
+- Old episode directories (`ep690/`, `ep691/`) — those are transcription/merge
+  working sets with no archive elsewhere; triage them separately, not as part of
+  this routine.
+
+**Known variance.** The bundle is hand-made by the editor, so filenames drift
+(693 arrived with the Ads cut named `Linux Unplugged 693.flac`, no `(Ads)`
+suffix). `ffprobe` both FLACs before encoding and treat the longer one as Ads,
+confirming against the chapter CSVs — do not trust the filename. The same
+applies to sponsor names in the Ads CSV: 694 and 696 both said `Aura` for
+`Aura Frames`, which `sync-sponsorship-times` cannot bridge, so that one is
+retimed by sponsorship guid.
+
 ## Timing expectations
 
 - Scrape + meta + links per feed: ~1–3 min (publish-episode = 40–60 HTTP requests).

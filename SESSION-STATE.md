@@ -130,6 +130,11 @@ sale campaign) — those are decided against live copy, not guessed here.
 
 ## Standing conventions (Wes's rules — do not reinterpret)
 
+- Workdir cleanup/archive is documented as `EPISODE-RUNBOOK.md` §9. Masters go
+  to rsync.net via `feed-fusion/scripts/archive-episode.sh` (receipt in
+  `feed-fusion/archive/`); `download.zip` and the MP3s are disposable only
+  after that verifies. Until §9 runs, the episode's masters are on one disk.
+
 - LUP: publish immediately — Public + publish time snapped DOWN to quarter-hour PT.
 - Hosts default: Chris 1848, Wes 1849, Brent 2108. NO guests unless named.
   (`set-participants!`; adfree podcast has no roster at all.)
