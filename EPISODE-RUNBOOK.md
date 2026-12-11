@@ -526,8 +526,9 @@ returns to empty. Until this runs, the masters exist on exactly one disk.
 **Order matters.** Each step deletes something the next step depends on, so do
 them top to bottom.
 
-1. **`download.zip`** — the editor's bundle. Extract it, then prove it is a
-   duplicate before deleting it:
+0. **`download.zip`** — the editor's bundle may still be in `~/Downloads`.
+   Extract it before anything else, then prove it is a duplicate before
+   deleting it:
 
    ```bash
    cd ~/Downloads && unzip -o download.zip -d workdir/
@@ -539,9 +540,33 @@ them top to bottom.
    ```
 
    Every line must read MATCH. Any DIFF means the zip is not a pure duplicate —
-   stop and investigate. Only then `rm download.zip`.
+   stop and investigate.
 
-2. **Archive the masters** — this is the step that gets the FLACs and CSVs off
+   **Deleting the zip can wait.** If the archive in step 1 has already run (its
+   script deletes the local masters), the extracted files are gone and the
+   comparison above is no longer possible. Compare the zip against the
+   **receipt** instead — same check, stronger reference, and it proves the zip
+   duplicates what is off-box rather than merely duplicating itself:
+
+   ```bash
+   cd ~/Downloads && python3 - <<'PY'
+   import hashlib, json, zipfile
+   r = json.load(open("~/src/feed-fusion/archive/lup/EP.json"))  # expand ~ yourself
+   z = zipfile.ZipFile("download.zip")
+   ok = True
+   for f in r["files"]:
+       h = hashlib.sha256()
+       with z.open(f["name"]) as fh:
+           for c in iter(lambda: fh.read(1 << 20), b""): h.update(c)
+       m = h.hexdigest() == f["sha256"]
+       print(("MATCH " if m else "DIFF  ") + f["name"]); ok = ok and m
+   print("safe to delete" if ok else "DO NOT DELETE")
+   PY
+   ```
+
+   Either way, only delete after every line reads MATCH and the receipt exists.
+
+1. **Archive the masters** — this is the step that gets the FLACs and CSVs off
    the laptop:
 
    ```bash
@@ -561,27 +586,28 @@ them top to bottom.
    The remote is a restricted rsync.net shell — no redirects, no `sha256sum` —
    so verification uses rsync's own `--checksum` dry run over the wire.
 
-3. **Receipt** — commit it; it is the independent record of what was archived,
+2. **Receipt** — commit it; it is the independent record of what was archived,
    where, and with which hashes:
 
    ```bash
    cd ~/src/feed-fusion && git add archive/lup/EP.json archive/lup/EP.sha256
    ```
 
-4. **MP3s** — derived from the FLACs and already uploaded and chapter-verified
-   on both feeds, so they are disposable once step 2's receipt exists:
+3. **MP3s** — derived from the FLACs and already uploaded and chapter-verified
+   on both feeds, so they are disposable once the receipt exists:
 
    ```bash
    rm ~/Downloads/workdir/"Linux Unplugged EP (Ads).mp3" \
       ~/Downloads/workdir/"Linux Unplugged EP (Premium).mp3"
    ```
 
-5. **Confirm empty** — `workdir/done/` should be empty (the script removes its
+4. **Confirm empty** — `workdir/done/` should be empty (the script removes its
    own staging dir) and `~/Downloads/workdir/` should hold no `EP` files.
 
 **What must NOT be deleted**
 
-- The FLACs before step 2 verifies. They are the only copy of the master.
+- The FLACs before the archive in step 1 verifies. They are the only copy of
+  the master.
 - Anything in `done/` while a run has failed; that is the resumable state.
 - Old episode directories (`ep690/`, `ep691/`) — those are transcription/merge
   working sets with no archive elsewhere; triage them separately, not as part of
