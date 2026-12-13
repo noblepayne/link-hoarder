@@ -75,6 +75,16 @@ lands, and `:campaign` may change at `apply-plan!` time (e.g. Hostinger's
 sale campaign) — those are decided against live copy, not guessed here.
 
 ## Episode state (all live, all verified on public pages)
+- **697 "Holiday Homelab 2: Homelab Harder" — DOC/PREVIEW APPROVED, not
+  published.** Wes approved preview v007 on 2026-12-13; the doc has been
+  byte-stable across v004–v007. LUP `79c9365b-42f4-4670-9102-837935231cb6` /
+  adfree `e4b476c8-3a7a-4229-880e-11d1f730e1d2`. Doc
+  https://h.docs.lol/_hpfYyc3S2GWeSQ70z-6kQ. 35 show / 39 members links,
+  38 tags, 3 sponsors (Nebula, Quince, Namecheap — no Aura). Sponsors attached
+  at 0s, awaiting the Ads CSV for retime. Pending: chapters, audio,
+  sponsor-times. Preview hosted at
+  `feeds.jupiterbroadcasting.com/previews/lup/79c9365b-…/` (v001–v007).
+  Remaining work is bundle-side only: CSVs, FLACs, encode, upload, verify.
 - **696 "Pickled Picks for Picky People" — LIVE 2026-12-06 17:00 PST, both
   feeds together.** LUP `6ef08223-50d0-4e3a-9c1b-e8aa6d9c6028` / adfree
   `cb5bc712-01b9-4bf8-98b8-96523819ef8c`. Doc
