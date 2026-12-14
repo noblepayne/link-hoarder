@@ -51,6 +51,23 @@ chapters CSVs. Missing any one of these blocks a feed, not the whole run.
 
 ### /tmp/data payload contract (feed-fusion staging)
 
+**`:chapters` must carry rows, not counts.** Fixed 2026-12-13: the payload used
+to store `{:lup 10 :adfree 10}` from `fetch-chapter-ids`, so `:chapters :ok`
+meant only "both feeds have the same non-zero count" — an empty or mis-titled
+list passed. `/tmp/data` now ingests the editor CSVs directly:
+
+```clojure
+{:lup {:count 10 :rows [{:name "Intro" :timecode "00:00:00" :start-seconds 0.0} …]}
+ :adfree {…}}
+```
+
+The check now requires: rows present on both feeds, equal counts, **and both
+lists starting at 0.00**. If a CSV's first chapter is not at 0, prepend an
+`Intro` before treating it as ready — 697's CSV already starts at
+`Intro 0.00`, so no prepend was needed. (feed-fusion derives its own
+`:chapters` from `:chapters-source`, the CSV path, so this payload key is
+informational — but it must not lie.)
+
 **Ad slots (`:ad-slots`).** Added 2026-12-13. The Ads CSV used to be consumed
 only for the timecode of each *named* sponsor, so `Dynamic N` markers — where
 ART19 injects — vanished from every record. `/tmp/data` now carries the CSV
