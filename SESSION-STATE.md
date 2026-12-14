@@ -51,6 +51,24 @@ chapters CSVs. Missing any one of these blocks a feed, not the whole run.
 
 ### /tmp/data payload contract (feed-fusion staging)
 
+**Ad slots (`:ad-slots`).** Added 2026-12-13. The Ads CSV used to be consumed
+only for the timecode of each *named* sponsor, so `Dynamic N` markers — where
+ART19 injects — vanished from every record. `/tmp/data` now carries the CSV
+rows verbatim:
+
+```clojure
+[{:number 1 :name "Nebula" :start-seconds 79.33 :end-seconds 141.01
+  :start-timecode "00:01:19" :end-timecode "00:02:21"} …]
+```
+
+This is deliberately WIDER than feed-fusion's canonical contract:
+`SponsorTiming` in `feed-fusion/src/noblepayne/schemas.clj` is `{:name :start}`
+and is what lands in `data/episodes/<show>/<ep>.edn` as `:sponsor-timings`
+(via `parse-sponsor-timings`, which does include Dynamic rows but drops end
+times and slot number). Do not invent a third shape — `:ad-slots` is the
+staging record, `SponsorTiming` is the stored one. If ends are ever needed
+downstream, widen `SponsorTiming` first, then map to it.
+
 `:status` is one of `:preliminary`, `:ready`, `:published`. `:final?` is true
 only at `:published`, so a consumer can tell "this is the payload that went
 live" from "this is a snapshot of work in progress".
