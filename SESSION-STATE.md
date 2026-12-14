@@ -110,6 +110,15 @@ lands, and `:campaign` may change at `apply-plan!` time (e.g. Hostinger's
 sale campaign) — those are decided against live copy, not guessed here.
 
 ## Episode state (all live, all verified on public pages)
+- **697 "Holiday Homelab 2: Homelab Harder" — LIVE 2026-12-13 17:15 PST, both
+  feeds together.** LUP `79c9365b-42f4-4670-9102-837935231cb6` / adfree
+  `e4b476c8-3a7a-4229-880e-11d1f730e1d2`. Doc
+  https://h.docs.lol/_hpfYyc3S2GWeSQ70z-6kQ. 35 links both feeds (39 members),
+  38 tags, 10/10 chapters each feed's own CSV, audio verified first pass.
+  Sponsors: Nebula 1m19s, Quince 0s, Namecheap 0s (CSV had only Nebula plus two
+  `Dynamic N` slots). First episode where `/tmp/data` carried `:ad-slots` and
+  real chapter rows. Preview v007 approved before the bundle arrived.
+
 - **697 "Holiday Homelab 2: Homelab Harder" — DOC/PREVIEW APPROVED, not
   published.** Wes approved preview v007 on 2026-12-13; the doc has been
   byte-stable across v004–v007. LUP `79c9365b-42f4-4670-9102-837935231cb6` /
