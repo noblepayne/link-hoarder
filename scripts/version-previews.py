@@ -23,21 +23,48 @@ import shutil
 import sys
 
 
+def read_links(path):
+    """(title, url) pairs from a link markdown file, or [] when absent."""
+    if not path.exists():
+        return []
+    text = path.read_text(encoding="utf-8")
+    return [(t, u) for t, u in re.findall(r"^\* \[(.*?)\]\((.*?)\)", text, re.M)]
+
+
 def parse(m):
     """Pull title, description, tags, links and picks out of the preview files."""
     page = m["show"].read_text(encoding="utf-8")
     title = re.search(r"<title>(.*?)</title>", page, re.S)
     desc = re.search(r'<section class="description">(.*?)</section>', page, re.S)
     tags = re.search(r'<div class="tags">(.*?)</div>', page, re.S)
-    text = m["links"].read_text(encoding="utf-8")
-    links = [(t, u) for t, u in re.findall(r"^\* \[(.*?)\]\((.*?)\)", text, re.M)]
+    links = read_links(m["links"])
+    # The members edition is a separate list; diffing only the public set hid
+    # real changes (698 v002->v003 lost 21 members links while public was
+    # unchanged and the column said "no change").
+    members = read_links(m["links-members"])
     return {
         "title": html.unescape(title.group(1).strip()) if title else "",
         "description": html.unescape(re.sub(r"<[^>]+>", " ", desc.group(1))).strip() if desc else "",
         "tags": [html.unescape(t) for t in re.findall(r"<span>(.*?)</span>", tags.group(1))] if tags else [],
         "links": links,
+        "members": members,
         "picks": [t for t, _ in links if t.startswith("Pick:")],
     }
+
+
+def split_changes(prev_list, cur_list):
+    """(added, removed, retitled) between two (title, url) lists.
+
+    A title-only edit is a rename, not an add+remove: reporting it as both
+    buried real changes in noise whenever an editor prefixed a batch of titles.
+    """
+    prev_by_url = {u: t for t, u in prev_list}
+    cur_by_url = {u: t for t, u in cur_list}
+    added = [t for t, u in cur_list if u not in prev_by_url]
+    removed = [t for t, u in prev_list if u not in cur_by_url]
+    retitled = [(prev_by_url[u], cur_by_url[u]) for u in cur_by_url
+                if u in prev_by_url and prev_by_url[u] != cur_by_url[u]]
+    return added, removed, retitled
 
 
 def diff(prev, cur):
@@ -55,16 +82,23 @@ def diff(prev, cur):
         out.append(f"tags {len(prev['tags'])} → {len(cur['tags'])}"
                    + (f" (+{', '.join(added)})" if added else "")
                    + (f" (-{', '.join(removed)})" if removed else ""))
-    # Compare (title, url) pairs: a title-only edit still changed the feed.
-    p_pairs = {(t, u) for t, u in prev["links"]}
-    c_pairs = {(t, u) for t, u in cur["links"]}
-    added = [t for t, u in cur["links"] if (t, u) not in p_pairs]
-    removed = [t for t, u in prev["links"] if (t, u) not in c_pairs]
-    if added or removed:
+    added, removed, retitled = split_changes(prev["links"], cur["links"])
+    if added or removed or retitled:
         out.append(f"links {len(prev['links'])} → {len(cur['links'])}"
                    + (f"; + {', '.join(added[:8])}" if added else "")
                    + (f"; - {', '.join(removed[:8])}" if removed else "")
+                   + (f"; retitled {len(retitled)}" if retitled else "")
                    + (" …" if len(added) + len(removed) > 8 else ""))
+    # Members set separately: it can change while the public set does not,
+    # which is exactly what happens when material moves across the scope line.
+    m_added, m_removed, m_retitled = split_changes(prev.get("members", []),
+                                                  cur.get("members", []))
+    if m_added or m_removed or m_retitled:
+        out.append(f"members {len(prev.get('members', []))} → {len(cur.get('members', []))}"
+                   + (f"; + {', '.join(m_added[:8])}" if m_added else "")
+                   + (f"; - {', '.join(m_removed[:8])}" if m_removed else "")
+                   + (f"; retitled {len(m_retitled)}" if m_retitled else "")
+                   + (" …" if len(m_added) + len(m_removed) > 8 else ""))
     if prev["picks"] != cur["picks"]:
         out.append(f"picks: {', '.join(cur['picks']) or 'none'}")
     return out or ["no change"]
@@ -119,15 +153,21 @@ def main():
     for version in sorted(versions.glob("v[0-9][0-9][0-9]")):
         metafile = version / "meta.json"
         current = json.loads(metafile.read_text(encoding="utf-8")) if metafile.exists() else None
+        if current is not None and "members" not in current:
+            # snapshots taken before the members delta existed: recover the
+            # list from the frozen markdown so older pulls still diff properly
+            current["members"] = read_links(version / "links-members.md")
         changes = diff(previous, current) if current else ["meta missing"]
         cell = "<br>".join(html.escape(c) for c in changes)
         links = version / "links.md"
         link_count = len(re.findall(r"^\* \[", links.read_text(encoding="utf-8"), re.M)) if links.exists() else "?"
+        mlinks = version / "links-members.md"
+        member_count = len(re.findall(r"^\* \[", mlinks.read_text(encoding="utf-8"), re.M)) if mlinks.exists() else "?"
         row = (
             f'<tr><td><a href="versions/{version.name}/show.html">{version.name}</a></td>'
             f'<td>{html.escape(current["saved"] if current else "?")}</td>'
             f'<td>{html.escape(current["title"] if current else "?")}</td>'
-            f'<td>{link_count}</td><td>{cell}</td>'
+            f'<td>{link_count}</td><td>{member_count}</td><td>{cell}</td>'
             + "".join(f'<td><a href="versions/{version.name}/{f}">{label}</a></td>'
                       for f, label in [("show.html", "show"), ("members.html", "members"),
                                        ("links.md", "links"), ("links-members.md", "m-links"),
@@ -152,8 +192,8 @@ th {{ background: #eee; }}
 <a href="{html.escape(names['links'])}">links</a> ·
 <a href="{html.escape(names['links-members'])}">members links</a>.
 Each numbered row is a frozen pull; "change" compares it with the one before.</p>
-<table><thead><tr><th>Pull</th><th>Saved</th><th>Title</th><th>Links</th><th>Change from previous</th>
-<th>Show</th><th>Members</th><th>Links</th><th>M-links</th><th>Meta</th></tr></thead>
+<table><thead><tr><th>Pull</th><th>Saved</th><th>Title</th><th>Links</th><th>Members</th><th>Change from previous</th>
+<th>show.html</th><th>members.html</th><th>links.md</th><th>m-links.md</th><th>meta</th></tr></thead>
 <tbody>{''.join(reversed(rows))}</tbody></table>
 </body></html>
 """
