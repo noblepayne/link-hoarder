@@ -40,6 +40,26 @@ Conventions: `EP` = episode number, e.g. `687`. All REPL snippets assume
 
 ## 1. Scrape show notes (one scrape per feed)
 
+### Stop markers: where each edition stops
+
+The markdown parser slugs heading text into an `id`, so these headings are what
+the scraper keys on. Two markers, because the two editions want different cut
+points:
+
+| Heading | Stops | Use for |
+|---|---|---|
+| `### End Show Links` | the **public** (`:scope :show`) scan only | post-show links that members should get but the public feed should not |
+| `### End Links` | **both** scans (`:show` and `:all`) | trailing material that should reach no feed at all |
+
+Neither is required — without a marker the scan runs to the end of the doc,
+which is the common case. Ordering matters: put `End Show Links` before the
+post-show links and `End Links` after them.
+
+Neither heading may carry a link of its own; the marker works on the heading
+position, and a link in the heading text would be collected before the stop
+fires.
+
+
 ```clojure
 (def EP 687)
 (def ADS-URL "<with-ads HedgeDoc URL — confirm per episode>")

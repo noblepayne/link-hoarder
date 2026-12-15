@@ -326,6 +326,39 @@
           (is (not-any? #(str/includes? % "100.120.212.39") show)))
         (finally (.delete tmp))))))
 
+(deftest end-links-markers-test
+  ;; Two stop markers, because the two editions need different cut points:
+  ;; `### End Links` stops both scopes, `### End Show Links` stops only :show
+  ;; so members still collect the post-show links.
+  (let [hrefs (fn [md scope]
+                (let [tmp (java.io.File/createTempFile "endlinks" ".md")]
+                  (try
+                    (spit tmp md)
+                    (mapv :href (lh/extract-links (lh/fetch-markdown (.getAbsolutePath tmp))
+                                                  {:scope scope}))
+                    (finally (.delete tmp)))))]
+    (testing "End Show Links stops :show but not :all"
+      (let [md (str "### Show Links\n\n+ [Pub](https://pub.test)\n\n"
+                    "### End Show Links\n\n+ [Post](https://post.test)\n")]
+        (is (= ["https://pub.test"] (hrefs md :show)))
+        (is (= ["https://pub.test" "https://post.test"] (hrefs md :all)))))
+    (testing "End Links stops both scopes"
+      (let [md (str "### Show Links\n\n+ [Pub](https://pub.test)\n\n"
+                    "### End Links\n\n+ [Never](https://never.test)\n")]
+        (is (= ["https://pub.test"] (hrefs md :show)))
+        (is (= ["https://pub.test"] (hrefs md :all)))))
+    (testing "End Links also cuts a post-show section from members"
+      (let [md (str "### Show Links\n\n+ [Pub](https://pub.test)\n\n"
+                    "### End Show Links\n\n+ [Post](https://post.test)\n\n"
+                    "### End Links\n\n+ [Never](https://never.test)\n")]
+        (is (= ["https://pub.test"] (hrefs md :show)))
+        (is (= ["https://pub.test" "https://post.test"] (hrefs md :all)))))
+    (testing "no markers: scan runs to the end for both"
+      (let [md (str "### Show Links\n\n+ [Pub](https://pub.test)\n\n"
+                    "+ [After](https://after.test)\n")]
+        (is (= ["https://pub.test" "https://after.test"] (hrefs md :show)))
+        (is (= ["https://pub.test" "https://after.test"] (hrefs md :all)))))))
+
 (deftest pick-audit-test
   ;; Feed contract: every pick (heading-level link in Picks) carries a
   ;; Pick: prefix; supporting bullets are exempt; one prefixed link per pick.

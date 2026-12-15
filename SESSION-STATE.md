@@ -200,6 +200,9 @@ sale campaign) — those are decided against live copy, not guessed here.
   the parser, because the site renders the title as a heading. Script stays blank.
 - Every doc update = full resync (meta + links) + fresh previews.
 - Publish approval always required. Never auto-publish.
+- **Scope stop markers** (added 2026-12-14): `### End Show Links` stops the
+  public scan only; `### End Links` stops both. Lets a doc mark post-show links
+  as members-only without a separate members section. Runbook §1.
 - **feed-fusion is the source of truth** (Wes, 2026-11-30): episode identity,
   provenance, archive receipts and feed/R2 sidecars live there. This repo is
   the Fireside adapter plus the doc scraper; when they disagree, feed-fusion

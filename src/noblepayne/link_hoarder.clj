@@ -83,17 +83,23 @@
     (when-let [ul (hs/after-subtree heading)]
       (hs/after-subtree ul))))
 
-(defn- find-links-from [current-ziploc]
-  (let [next-link (hs/select-next-loc
-                   (hs/tag :a)
-                   current-ziploc
-                   zip/next
-                   ;; continue scanning until end or `### End Links`
-                   #(or (zip/end? %)
-                        ((hs/id :end-links) %)))]
-    (when next-link
-      (lazy-seq (cons next-link
-                      (find-links-from (zip/next next-link)))))))
+(defn- find-links-from
+  ([current-ziploc] (find-links-from current-ziploc #{"end-links"}))
+  ([current-ziploc stop-ids]
+   (let [stop-ids (set stop-ids)
+         next-link (hs/select-next-loc
+                    (hs/tag :a)
+                    current-ziploc
+                    zip/next
+                    (fn [loc]
+                      ;; ids live at [:attrs :id]; the parser slugs heading
+                      ;; text, so `### End Links` -> "end-links".
+                      (or (zip/end? loc)
+                          (when-let [id (get-in (zip/node loc) [:attrs :id])]
+                            (contains? stop-ids (str id))))))]
+     (when next-link
+       (lazy-seq (cons next-link
+                       (find-links-from (zip/next next-link) stop-ids)))))))
 
 (defn find-links
   "Links to publish.
@@ -107,16 +113,28 @@
                       news items above the line are included too. This is the
                       members/bootleg variant.
 
-  Both stop at `### End Links` when present."
+  Stop markers (heading text -> id, assigned by the markdown parser):
+
+    `### End Links`      - stops BOTH scopes. Use for trailing material that
+                           should reach no feed at all.
+    `### End Show Links` - stops the :show scope only; :all keeps scanning.
+                           Use for post-show links that members should get but
+                           the public feed should not.
+
+  Neither marker is required; without one the scan runs to the end of the doc."
   ([initial-ziploc] (find-links initial-ziploc {}))
   ([initial-ziploc {:keys [scope] :or {scope :show}}]
-   (find-links-from
-    (case scope
-      :all (or (after-sponsors-loc initial-ziploc)
-               (hs/select-next-loc (hs/id "show-links") initial-ziploc)
-               initial-ziploc)
-      (or (hs/select-next-loc (hs/id "show-links") initial-ziploc)
-          initial-ziploc)))))
+   (let [stop-ids (case scope
+                    :all #{"end-links"}
+                    #{"end-links" "end-show-links"})]
+     (find-links-from
+      (case scope
+        :all (or (after-sponsors-loc initial-ziploc)
+                 (hs/select-next-loc (hs/id "show-links") initial-ziploc)
+                 initial-ziploc)
+        (or (hs/select-next-loc (hs/id "show-links") initial-ziploc)
+            initial-ziploc))
+      stop-ids))))
 
 (def ^:private tracking-param
   #"(?i)^(utm_[a-z_]+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|si)=")
