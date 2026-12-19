@@ -231,6 +231,45 @@
     (is (nil? (lh/inline-promo-code "No code mentioned at all.")))
     (is (nil? (lh/inline-promo-code "Send us a boost via sats or USD.")))))
 
+(deftest inline-promo-code-prose-test
+  ;; A review found the first version captured ordinary prose as a promo code
+  ;; ("with code review tools" -> review). False positives leak into the
+  ;; record and, on sponsor creation, into Fireside.
+  (testing "prose after the word code is not a promo code"
+    (doseq [sentence ["with code review tools"
+                      "Use code today"
+                      "with code scanning alerts"
+                      "read the code below"]]
+      (is (nil? (lh/inline-promo-code sentence)) sentence)))
+  (testing "the colon form is accepted"
+    (is (= "SAVE20" (lh/inline-promo-code "Use code: SAVE20 today.")))
+    (is (= "linuxunplugged" (lh/inline-promo-code "Use Code: linuxunplugged"))))
+  (testing "the apply verb is accepted"
+    (is (= "SAVE20" (lh/inline-promo-code "Apply promo code SAVE20")))))
+
+(deftest show-links-boundary-required-test
+  ;; A renamed `### Show Links` must fail loudly rather than silently promote
+  ;; the above-the-line members material into the public feed.
+  (let [md (str "#### SPONSORS\n\n- **[Acme](https://acme.test)**  \n  blurb\n\n"
+                "### Public Links\n\n+ [Members only](https://members.test)\n")
+        tmp (java.io.File/createTempFile "boundary" ".md")]
+    (try
+      (spit tmp md)
+      (let [z (lh/fetch-markdown (.getAbsolutePath tmp))]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"no `### Show Links` heading"
+                              (lh/extract-links z {:scope :show})))
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"no `### Show Links` heading"
+                              (lh/extract-links z {:scope :all}))))
+      (finally (.delete tmp))))
+  (testing "a minimal doc with no SPONSORS block still parses from the top"
+    (let [tmp (java.io.File/createTempFile "nosponsors" ".md")]
+      (try
+        (spit tmp "### Anything\n\n+ [A](https://a.test)\n")
+        (is (= ["https://a.test"]
+               (mapv :href (lh/extract-links (lh/fetch-markdown (.getAbsolutePath tmp))
+                                             {:scope :show}))))
+        (finally (.delete tmp))))))
+
 (deftest extract-sponsors-edge-cases-test
   ;; Guards exact regressions found in review on 2026-10-28.
   (let [parse (fn [md]

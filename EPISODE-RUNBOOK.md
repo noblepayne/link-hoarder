@@ -55,9 +55,9 @@ Neither is required — without a marker the scan runs to the end of the doc,
 which is the common case. Ordering matters: put `End Show Links` before the
 post-show links and `End Links` after them.
 
-Neither heading may carry a link of its own; the marker works on the heading
-position, and a link in the heading text would be collected before the stop
-fires.
+A link inside the marker heading is NOT collected — verified 2026-12-19: with
+`### [End Links](https://marker.test)` the scan stops at the heading and the
+link never reaches either feed. The marker works on the heading position.
 
 
 ```clojure

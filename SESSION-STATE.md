@@ -105,7 +105,7 @@ pending). `:updated-at` is ISO-8601 with the Pacific offset.
 | `:links` | both feeds carry the same count as the doc's show set |
 | `:tags` | more than the four house tags (4 = `:partial`, episode tags missing) |
 | `:participants` | hosts written to the main feed |
-| `:chapters` | both feeds have the same positive chapter count |
+| `:chapters` | both feeds carry non-empty chapter **arrays** of equal length, each starting at 0.00 |
 | `:audio` | `mp3-status` reports a URL and no error on both feeds |
 | `:sponsors` | main feed has at least as many sponsorships as the doc lists |
 

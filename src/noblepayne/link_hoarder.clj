@@ -126,14 +126,23 @@
   ([initial-ziploc {:keys [scope] :or {scope :show}}]
    (let [stop-ids (case scope
                     :all #{"end-links"}
-                    #{"end-links" "end-show-links"})]
+                    #{"end-links" "end-show-links"})
+         show-links (hs/select-next-loc (hs/id "show-links") initial-ziploc)
+         has-sponsors? (some? (hs/select-next-loc (hs/id "sponsors") initial-ziploc))]
+       ;; A renamed or deleted `### Show Links` must not silently promote the
+       ;; above-the-line (members-only) material into the public feed. Only
+       ;; throw for docs that look like a full show doc, so minimal fixtures
+       ;; and non-JB documents still parse.
+     (when (and (nil? show-links) has-sponsors?)
+       (throw (ex-info "Show notes have a SPONSORS block but no `### Show Links` heading"
+                       {:scope scope
+                        :hint "the public/members boundary is missing; rename or restore the heading"})))
      (find-links-from
       (case scope
         :all (or (after-sponsors-loc initial-ziploc)
-                 (hs/select-next-loc (hs/id "show-links") initial-ziploc)
+                 show-links
                  initial-ziploc)
-        (or (hs/select-next-loc (hs/id "show-links") initial-ziploc)
-            initial-ziploc))
+        (or show-links initial-ziploc))
       stop-ids))))
 
 (def ^:private tracking-param
@@ -429,13 +438,34 @@
   Editors write both shapes. 696's Quince entry said \"use code linuxunplugged\"
   mid-sentence, so the labelled-paragraph rule found nothing and the scrape
   under-reported a code the Fireside campaign carried. Kept conservative: the
-  word code must be present, and the token must look like a code."
-  #"(?i)\b(?:use|with|enter)\s+(?:the\s+)?(?:promo\s+)?code\s+:?\s*`?([A-Za-z0-9][A-Za-z0-9_-]{2,30})`?")
+  word code must be present, the token must not be an ordinary English word,
+  and a colon form (`use code: SAVE20`) is accepted. A review found the first
+  version captured prose: \"with code review tools\" -> review, \"use code
+  today\" -> today."
+  #"(?i)\b(?:use|with|enter|apply)\s+(?:the\s+)?(?:promo\s+)?code\s*(?::\s*|\s+)`?([A-Za-z0-9][A-Za-z0-9_-]{1,40})`?")
+
+(def ^:private inline-code-stopwords
+  "Words that follow \"code\" in ordinary prose. Without this the regex reads
+  \"with code review tools\" as a promo code called review."
+  #{"review" "reviews" "reviewed" "reviewing" "scan" "scans" "scanner"
+    "scanning" "today" "tomorrow" "yesterday" "now" "then" "here" "there"
+    "to" "for" "that" "this" "these" "those" "and" "or" "but" "is" "are"
+    "was" "were" "be" "been" "when" "if" "so" "as" "at" "in" "on" "of"
+    "with" "without" "the" "a" "an" "any" "all" "your" "you" "we" "they"
+    "it" "please" "below" "above" "following" "works" "work" "quality"
+    "base" "bases" "path" "paths" "line" "lines"})
 
 (defn inline-promo-code
-  "Promo code named inline in a blurb, or nil."
+  "Promo code named inline in a blurb, or nil.
+
+  Conservative on purpose: a false positive writes a bogus :promo-code into the
+  record and, on sponsor creation, into Fireside."
   [blurb]
-  (some-> (re-find inline-code-re (str blurb)) second))
+  (let [token (some-> (re-find inline-code-re (str blurb)) second)]
+    (when (and token
+               (> (count token) 2)
+               (not (contains? inline-code-stopwords (str/lower-case token))))
+      token)))
 
 (defn extract-sponsors
   "Sponsors from the #### SPONSORS block, as
