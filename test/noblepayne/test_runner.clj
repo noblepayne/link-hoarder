@@ -6,6 +6,7 @@
   "All test namespaces to run."
   '[noblepayne.link-hoarder-test
     noblepayne.fireside-test
+    noblepayne.payload-test
     noblepayne.json-test])
 
 (defn run-tests
