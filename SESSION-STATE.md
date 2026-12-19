@@ -57,9 +57,14 @@ meant only "both feeds have the same non-zero count" — an empty or mis-titled
 list passed. `/tmp/data` now ingests the editor CSVs directly:
 
 ```clojure
-{:lup {:count 10 :rows [{:name "Intro" :timecode "00:00:00" :start-seconds 0.0} …]}
- :adfree {…}}
+{:lup   [{:name "Intro" :timecode "00:00:00" :start-seconds 0.0} …]
+ :adfree [{…}]}
 ```
+
+Plain arrays, one per feed. An earlier `{:count n :rows [...]}` shape satisfied
+the schema's `:map` but read as an EMPTY array to any consumer that iterated the
+value, and `:chapters :ok` could not tell the difference — flagged two weeks
+running (697, 698). Counts are `(count …)`, never stored.
 
 The check now requires: rows present on both feeds, equal counts, **and both
 lists starting at 0.00**. If a CSV's first chapter is not at 0, prepend an

@@ -1363,6 +1363,58 @@
   "Visibility keyword -> episode[status] form value."
   {:public "1" :private "0" :unlisted "2"})
 
+(def ^:private publish-at-keys
+  ["episode[publish_at(1i)]" "episode[publish_at(2i)]" "episode[publish_at(3i)]"
+   "episode[publish_at(4i)]" "episode[publish_at(5i)]"])
+
+(defn- selected-option-value
+  "Value of a named <select>'s selected option, or nil when the select is
+  missing or nothing is selected.
+
+  Fireside's schedule fields are <select>s, not <input>s. Reading them with an
+  input-shaped regex silently yields nothing — which is how a verification pass
+  reported `[]` for a correctly scheduled episode and looked like a failure."
+  [page nm]
+  (when-let [sel (first (filter #(= nm (get-in % [:attrs :name]))
+                                (hs/select (hs/tag :select) page)))]
+    (some-> (first (filter #(get-in % [:attrs :selected])
+                           (hs/select (hs/tag :option) sel)))
+            (get-in [:attrs :value]))))
+
+(defn schedule-from-page
+  "Pure: read {:status :publish-at} out of a parsed episode edit page.
+
+  Throws when any field cannot be read, rather than returning partial data.
+  A verifier that answers nothing-found is indistinguishable from a verifier
+  looking in the wrong place, so the distinction has to be an error."
+  [page]
+  (let [missing (->> (into ["episode[status]"] publish-at-keys)
+                     (remove #(some? (selected-option-value page %)))
+                     vec)
+        _ (when (seq missing)
+            (throw (ex-info "Could not read schedule fields from the edit page"
+                            {:missing missing
+                             :hint "the form shape changed, or this is not an episode edit page"})))
+        status-value (selected-option-value page "episode[status]")
+        status (or (some (fn [[k v]] (when (= v status-value) k)) episode-status-values)
+                   (throw (ex-info "Unknown episode status value"
+                                   {:value status-value :known (vals episode-status-values)})))
+        parts (mapv #(parse-long (selected-option-value page %)) publish-at-keys)]
+    {:status status
+     :publish-at parts}))
+
+(defn episode-schedule
+  "Read back an episode's visibility and publish time from its edit form.
+
+  Returns {:status :public|:private|:unlisted :publish-at [y mo d h mi]} with
+  integers. Use this to verify a schedule instead of re-deriving the form shape
+  in ad-hoc scripts."
+  [client podcast episode-guid]
+  (schedule-from-page
+   (fetch-as-hickory {:http-client client
+                      :url (str/join "/" [FIRESIDE-BASE-URL "podcasts" podcast
+                                          "episodes" episode-guid "edit"])})))
+
 (defn schedule-episode!
   "Set visibility and publish time without touching audio. publish-at is
   Pacific wall-clock [year month day hour minute] as integers (Fireside

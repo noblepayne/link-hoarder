@@ -1166,6 +1166,43 @@
   (testing "missing meta yields nil"
     (is (nil? (f/meta-csrf-token (page-of "<meta charset=\"utf-8\">"))))))
 
+(defn- schedule-form
+  "Minimal episode edit form carrying the six schedule selects."
+  ([status] (schedule-form status ["2026" "12" "20" "03" "00"]))
+  ([status parts]
+   (page-of
+    (str "<form id=\"edit_episode_x\">"
+         "<select name=\"episode[status]\">"
+         (apply str (for [[v label] [["0" "Private"] ["1" "Public"] ["2" "Unlisted"] ["9" "Bogus"]]]
+                      (str "<option" (when (= v status) " selected=\"selected\"")
+                           " value=\"" v "\">" label "</option>")))
+         "</select>"
+         (apply str
+                (map-indexed
+                 (fn [i v]
+                   (str "<select name=\"episode[publish_at(" (inc i) "i)]\">"
+                        "<option value=\"1999\">1999</option>"
+                        "<option selected=\"selected\" value=\"" v "\">" v "</option>"
+                        "</select>"))
+                 parts))
+         "</form>"))))
+
+(deftest schedule-from-page-test
+  ;; Fireside's publish fields are <select>s. Reading them with an input-shaped
+  ;; regex found nothing and reported a correctly scheduled episode as empty,
+  ;; so the reader moved here with a loud failure mode.
+  (testing "reads status and publish time as integers"
+    (is (= {:status :public :publish-at [2026 12 20 3 0]}
+           (f/schedule-from-page (schedule-form "1")))))
+  (testing "private episodes read back as :private"
+    (is (= :private (:status (f/schedule-from-page (schedule-form "0"))))))
+  (testing "a missing select throws instead of returning partial data"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Could not read schedule fields"
+                          (f/schedule-from-page (page-of "<form></form>")))))
+  (testing "an unknown status value throws"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Unknown episode status"
+                          (f/schedule-from-page (schedule-form "9"))))))
+
 (deftest parsed-page-prints-as-edn-not-html-test
   ;; The trap itself, made executable: if this ever starts printing HTML, the
   ;; streaming/string-matching strategy would need rethinking, not just this test.
