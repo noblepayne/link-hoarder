@@ -206,6 +206,31 @@
           (is (not (str/includes? (:blurb (second sponsors)) "Code:")))))
       (finally (.delete tmp)))))
 
+(deftest inline-promo-code-test
+  ;; Editors write the code two ways. A **Code:** paragraph is the labelled
+  ;; shape; 696's Quince entry named it mid-sentence instead, and the scrape
+  ;; under-reported a code the Fireside campaign carried.
+  (testing "code named inline in the blurb is captured"
+    (is (= "linuxunplugged"
+           (lh/inline-promo-code
+            "Head to Quince.com and use code linuxunplugged — free shipping."))))
+  (testing "other verbs editors use"
+    (is (= "UNPLUGGED" (lh/inline-promo-code "Get $40 off with code UNPLUGGED at AuraFrames.com.")))
+    (is (= "SAVE20" (lh/inline-promo-code "Check out with promo code SAVE20 today."))))
+  (testing "a labelled paragraph still wins over the blurb"
+    (let [md (str "#### SPONSORS\n\n"
+                  "- **[Acme](https://acme.test)**  \n"
+                  "  Use code INLINE here.\n\n"
+                  "  **Code:** `LABELLED`\n")
+          tmp (java.io.File/createTempFile "inlinecode" ".md")]
+      (try
+        (spit tmp md)
+        (is (= "LABELLED" (:code (first (lh/extract-sponsors (lh/fetch-markdown (.getAbsolutePath tmp)))))))
+        (finally (.delete tmp)))))
+  (testing "no code mentioned stays nil rather than guessing"
+    (is (nil? (lh/inline-promo-code "No code mentioned at all.")))
+    (is (nil? (lh/inline-promo-code "Send us a boost via sats or USD.")))))
+
 (deftest extract-sponsors-edge-cases-test
   ;; Guards exact regressions found in review on 2026-10-28.
   (let [parse (fn [md]

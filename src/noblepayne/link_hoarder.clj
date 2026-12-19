@@ -423,6 +423,20 @@
   [node]
   (boolean (re-find #"(?i)^\s*code\b" (node-text node))))
 
+(def ^:private inline-code-re
+  "Promo code named inside the blurb rather than a **Code:** paragraph.
+
+  Editors write both shapes. 696's Quince entry said \"use code linuxunplugged\"
+  mid-sentence, so the labelled-paragraph rule found nothing and the scrape
+  under-reported a code the Fireside campaign carried. Kept conservative: the
+  word code must be present, and the token must look like a code."
+  #"(?i)\b(?:use|with|enter)\s+(?:the\s+)?(?:promo\s+)?code\s+:?\s*`?([A-Za-z0-9][A-Za-z0-9_-]{2,30})`?")
+
+(defn inline-promo-code
+  "Promo code named inline in a blurb, or nil."
+  [blurb]
+  (some-> (re-find inline-code-re (str blurb)) second))
+
 (defn extract-sponsors
   "Sponsors from the #### SPONSORS block, as
   [{:name <Fireside sponsor title> :url :blurb :code}].
@@ -459,7 +473,13 @@
                       :blurb (-> (node-text blurb-children)
                                  tidy-text
                                  (strip-name-prefix name))
-                      :code (when (seq code) code)}))))
+                      ;; A labelled Code: paragraph wins; otherwise take a
+                      ;; code named inline so the record does not under-report
+                      ;; what the Fireside campaign actually carries.
+                      :code (or (when (seq code) code)
+                                (inline-promo-code (-> (node-text blurb-children)
+                                                       tidy-text
+                                                       (strip-name-prefix name))))}))))
          vec)
     []))
 
