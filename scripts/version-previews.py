@@ -23,10 +23,17 @@ import shutil
 import sys
 
 
-def read_links(path):
-    """(title, url) pairs from a link markdown file, or [] when absent."""
+def read_links(path, required=False):
+    """(title, url) pairs from a link markdown file.
+
+    Returns None when the file is absent and not required, so callers can tell
+    "unknown" from "empty" — an empty list used to mean both, and a missing
+    snapshot file silently read as "no members links".
+    """
     if not path.exists():
-        return []
+        if required:
+            raise SystemExit(f"missing required link file: {path}")
+        return None
     text = path.read_text(encoding="utf-8")
     return [(t, u) for t, u in re.findall(r"^\* \[(.*?)\]\((.*?)\)", text, re.M)]
 
@@ -37,11 +44,11 @@ def parse(m):
     title = re.search(r"<title>(.*?)</title>", page, re.S)
     desc = re.search(r'<section class="description">(.*?)</section>', page, re.S)
     tags = re.search(r'<div class="tags">(.*?)</div>', page, re.S)
-    links = read_links(m["links"])
+    links = read_links(m["links"], required=True)
     # The members edition is a separate list; diffing only the public set hid
     # real changes (698 v002->v003 lost 21 members links while public was
     # unchanged and the column said "no change").
-    members = read_links(m["links-members"])
+    members = read_links(m["links-members"], required=True)
     return {
         "title": html.unescape(title.group(1).strip()) if title else "",
         "description": html.unescape(re.sub(r"<[^>]+>", " ", desc.group(1))).strip() if desc else "",
@@ -58,6 +65,8 @@ def split_changes(prev_list, cur_list):
     A title-only edit is a rename, not an add+remove: reporting it as both
     buried real changes in noise whenever an editor prefixed a batch of titles.
     """
+    prev_list = prev_list or []
+    cur_list = cur_list or []
     prev_by_url = {u: t for t, u in prev_list}
     cur_by_url = {u: t for t, u in cur_list}
     added = [t for t, u in cur_list if u not in prev_by_url]
@@ -91,9 +100,12 @@ def diff(prev, cur):
                    + (" …" if len(added) + len(removed) > 8 else ""))
     # Members set separately: it can change while the public set does not,
     # which is exactly what happens when material moves across the scope line.
-    m_added, m_removed, m_retitled = split_changes(prev.get("members", []),
-                                                  cur.get("members", []))
-    if m_added or m_removed or m_retitled:
+    m_prev, m_cur = prev.get("members"), cur.get("members")
+    if m_prev is None or m_cur is None:
+        out.append("members unknown (no snapshot file)")
+    else:
+        m_added, m_removed, m_retitled = split_changes(m_prev, m_cur)
+    if m_prev is not None and m_cur is not None and (m_added or m_removed or m_retitled):
         out.append(f"members {len(prev.get('members', []))} → {len(cur.get('members', []))}"
                    + (f"; + {', '.join(m_added[:8])}" if m_added else "")
                    + (f"; - {', '.join(m_removed[:8])}" if m_removed else "")
@@ -156,6 +168,7 @@ def main():
         if current is not None and "members" not in current:
             # snapshots taken before the members delta existed: recover the
             # list from the frozen markdown so older pulls still diff properly
+            # leave None when the file is absent: unknown must not read as empty
             current["members"] = read_links(version / "links-members.md")
         changes = diff(previous, current) if current else ["meta missing"]
         cell = "<br>".join(html.escape(c) for c in changes)
