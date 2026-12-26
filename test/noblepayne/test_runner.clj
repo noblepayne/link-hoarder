@@ -7,6 +7,7 @@
   '[noblepayne.link-hoarder-test
     noblepayne.fireside-test
     noblepayne.payload-test
+    noblepayne.stage-test
     noblepayne.json-test])
 
 (defn run-tests
