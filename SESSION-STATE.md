@@ -114,6 +114,35 @@ means the value is a draft. Sponsor `:timecode` stays nil until the Ads CSV
 lands, and `:campaign` may change at `apply-plan!` time (e.g. Hostinger's
 sale campaign) — those are decided against live copy, not guessed here.
 
+### Building and checking the payload (repo command since 2026-12-26)
+
+`src/noblepayne/stage.clj` is the producer. The per-episode scratch scripts that
+used to be cloned from the previous week are gone — that cloning is how 698's
+Ads CSV reached 699 and nearly retimed a sponsor read.
+
+```bash
+clojure -M -m noblepayne.stage --episode N --doc URL \
+  --lup-guid G --adfree-guid G \
+  --ads-csv P --chapters-lup P --chapters-adfree P \
+  [--chapters-lup-source P] [--override-note TEXT] [--pin Sponsor=Campaign]
+```
+
+- Writes `feed-fusion/staging/<show>/<EP>.edn` and a copy at `/tmp/data`.
+- **Refuses input paths that do not contain `--episode`** (unless
+  `--allow-mismatch`); unknown flags throw instead of being ignored.
+- `:provenance` carries generator repo + sha, doc sha256, per-input sha256, live
+  feed status, and `:overrides`.
+- `--check FILE` compares a record to the live feed (chapters, links, published)
+  and exits non-zero on drift.
+- Hand corrections are **derived**, not declared: give the editor's original CSV
+  as `--chapters-lup-source` and the deviation lands in `:overrides` with the
+  source row quoted. Never edit a pushed value without that trail.
+- Anything the payload can read from the feed (published flags, chapter state)
+  is read, not assumed — a hardcoded `false` there once made `/tmp/data` claim an
+  episode was unpublished after it had been scheduled.
+
+`feed-fusion/staging/README.md` is the consumer-side schema doc.
+
 ## Episode state (all live, all verified on public pages)
 - **697 "Holiday Homelab 2: Homelab Harder" — LIVE 2026-12-13 17:15 PST, both
   feeds together.** LUP `79c9365b-42f4-4670-9102-837935231cb6` / adfree

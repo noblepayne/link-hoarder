@@ -60,6 +60,9 @@
    "--check"               :check
    "--repo"                :repo})
 
+(def ^:private lup-podcast lup-podcast)
+(def ^:private adfree-podcast adfree-podcast)
+
 (def ^:private switch-flags
   {"--allow-mismatch" :allow-mismatch?
    "--no-write"       :no-write?
@@ -203,9 +206,9 @@
 
 (defn enrich-sponsor [client pins s]
   (let [sid (safe #(fs/sponsor-guid-by-title {:client client
-                                              :podcast "linuxunplugged"
+                                              :podcast lup-podcast
                                               :title (:name s)}))
-        camps (when (string? sid) (safe #(fs/campaigns-by-sponsor client "linuxunplugged" sid)))
+        camps (when (string? sid) (safe #(fs/campaigns-by-sponsor client lup-podcast sid)))
         want (get pins (:name s))
         [cid ctitle] (or (when want (first (filter #(= want (val %)) camps)))
                          (first camps))]
@@ -229,7 +232,7 @@
   (spit (str dir "episode-links-ep" episode ".md") (lh/preview-markdown show :episode))
   (spit (str dir "episode-links-ep" episode "-members.md") (lh/preview-markdown members :episode))
   (:out (shell/sh "python3"
-                  (str (System/getProperty "user.dir") "/scripts/version-previews.py")
+                  "scripts/version-previews.py"
                   (str episode) dir)))
 
 ;; ------------------------------------------------------------------- build
@@ -253,20 +256,20 @@
         ad-slots (load-ad-slots (:ads-csv opts))
         chap-lup (csv-chapters (:chapters-lup opts))
         chap-adf (csv-chapters (:chapters-adfree opts))
-        sched-lup (safe #(fs/episode-schedule client "linuxunplugged" (:lup-guid opts)))
-        sched-adf (safe #(fs/episode-schedule client "adfree" (:adfree-guid opts)))
+        sched-lup (safe #(fs/episode-schedule client lup-podcast (:lup-guid opts)))
+        sched-adf (safe #(fs/episode-schedule client adfree-podcast (:adfree-guid opts)))
         published {:lup (= :public (:status sched-lup))
                    :adfree (= :public (:status sched-adf))}
-        spons (safe #(fs/fetch-sponsorship-ids client "linuxunplugged" (:lup-guid opts)))
+        spons (safe #(fs/fetch-sponsorship-ids client lup-podcast (:lup-guid opts)))
         by-name (if (vector? spons) (into {} (map (juxt :sponsor identity) spons)) {})
         sponsors* (mapv (fn [s] (if-let [r (get by-name (:name s))]
                                   (assoc s :campaign (:campaign r)
                                          :timecode (:timecode_str r))
                                   s))
                         sponsors)
-        mp3-lup (safe #(fs/mp3-status {:client client :podcast "linuxunplugged"
+        mp3-lup (safe #(fs/mp3-status {:client client :podcast lup-podcast
                                        :episode-guid (:lup-guid opts)}))
-        mp3-adf (safe #(fs/mp3-status {:client client :podcast "adfree"
+        mp3-adf (safe #(fs/mp3-status {:client client :podcast adfree-podcast
                                        :episode-guid (:adfree-guid opts)}))
         audio {:lup {:status (audio-state mp3-lup)}
                :adfree {:status (audio-state mp3-adf)}}
@@ -306,10 +309,10 @@
                   :audio audio
                   :doc-count (count (:links show))
                   :feed-lup (safe #(fs/fetch-link-count {:client client
-                                                         :podcast "linuxunplugged"
+                                                         :podcast lup-podcast
                                                          :episode-guid (:lup-guid opts)}))
                   :feed-adfree (safe #(fs/fetch-link-count {:client client
-                                                            :podcast "adfree"
+                                                            :podcast adfree-podcast
                                                             :episode-guid (:adfree-guid opts)}))
                   :doc-sponsors (count (:sponsors show))
                   :ads-csv? (.exists (io/file (:ads-csv opts)))
@@ -361,7 +364,7 @@
   [client record]
   (let [lup (:guid record)
         adfree (:adfree-guid record)
-        pairs [["lup" "linuxunplugged" lup] ["adfree" "adfree" adfree]]
+        pairs [["lup" lup-podcast lup] [adfree-podcast adfree-podcast adfree]]
         chapter-drift
         (fn [k pod guid]
           (let [expected (get-in record [:chapters (keyword k)])
@@ -420,79 +423,87 @@
   (println "                 --allow-mismatch  --no-write  --quiet")
   (println "                 --check PATH   (drift check instead of build)"))
 
-(defn run
-  "Returns an exit code. Kept separate from -main so it can be exercised without
-  terminating the JVM."
-  [args]
-  (let [opts (try (parse-args args)
-                  (catch Exception e
-                    (binding [*out* *err*] (println "error:" (.getMessage e)))
-                    (usage)
-                    (throw e)))]
-    (cond
-      (:help? opts)
-      (do (usage) 0)
+(defn- check-mode
+  "Compare a record against the live feed. Returns an exit code."
+  [opts]
+  (let [record (edn/read-string (slurp (:check opts)))
+        problems (drift (fs/ensure-login) record)]
+    (if (empty? problems)
+      (do (println "no drift:" (:check opts) "matches the feed") 0)
+      (do (binding [*out* *err*]
+            (println "DRIFT:" (:check opts) "no longer matches the feed")
+            (doseq [p problems] (println "  -" p)))
+          1))))
 
-      (:check opts)
-      (let [record (edn/read-string (slurp (:check opts)))
-            client (fs/ensure-login)
-            problems (drift client record)]
-        (if (empty? problems)
-          (do (println "no drift:" (:check opts) "matches the feed") 0)
-          (do (binding [*out* *err*]
-                (println "DRIFT:" (:check opts) "no longer matches the feed")
-                (doseq [p problems] (println "  -" p)))
-              1)))
+(defn- describe [result]
+  (println "status :" (:status result) "| pending" (:pending result))
+  (println "checks :" (pr-str (:checks result)))
+  (println "counts :" {:links (count (:links result))
+                       :members (count (:links-members result))
+                       :tags (count (:tags result))
+                       :sponsors (count (:sponsors result))})
+  (println "overrides:" (count (get-in result [:provenance :overrides]))))
+
+(defn- fail
+  "Print to stderr and return the given exit code, so callers stay one shape."
+  [code & lines]
+  (binding [*out* *err*] (doseq [l lines] (println l)))
+  code)
+
+(defn- build-mode
+  [opts episode]
+  (let [missing (->> [:doc :lup-guid :adfree-guid :ads-csv
+                      :chapters-lup :chapters-adfree]
+                     (remove #(get opts %)))
+        mismatch (when-not (:allow-mismatch? opts)
+                   (episode-problems opts episode))]
+    (cond
+      (seq missing)
+      (fail 1 (str "error: missing required arguments: "
+                   (str/join ", " (map name missing))))
+
+      (seq mismatch)
+      (apply fail 1
+             (concat [(str "error: input paths do not look like episode " episode)]
+                     (map (fn [m] (str "  - " (:flag m) " -> " (:path m))) mismatch)
+                     ["pass --allow-mismatch if the filenames genuinely differ"]))
 
       :else
-      (let [episode (try (as-long (:episode opts))
-                         (catch Exception _
-                           (binding [*out* *err*] (println "error: --episode is required"))
-                           nil))]
-        (if-not episode
-          1
-          (let [missing (->> [:doc :lup-guid :adfree-guid :ads-csv
-                              :chapters-lup :chapters-adfree]
-                             (remove #(get opts %)))
-                mismatch (when-not (:allow-mismatch? opts)
-                           (episode-problems opts episode))]
-            (cond
-              (seq missing)
-              (do (binding [*out* *err*]
-                    (println "error: missing required arguments:" (str/join ", " (map name missing))))
-                  1)
+      (let [out (or (:out opts)
+                    (str "../feed-fusion/staging/" (:show opts) "/" episode ".edn"))
+            result (gather opts (fs/ensure-login))]
+        (payload/validate result)
+        (when-not (:no-write? opts)
+          (.mkdirs (io/file (.getParent (io/file out))))
+          (spit out (with-out-str (pp/pprint result)))
+          (when-let [copy (:copy-to opts)]
+            (spit copy (pr-str result)))
+          (println "wrote:" out)
+          (when (:copy-to opts) (println "wrote:" (:copy-to opts))))
+        (when-not (:quiet? opts) (describe result))
+        0))))
 
-              (seq mismatch)
-              (do (binding [*out* *err*]
-                    (println "error: input paths do not look like episode" episode)
-                    (doseq [m mismatch]
-                      (println "  -" (:flag m) "->" (:path m)))
-                    (println "pass --allow-mismatch if the filenames genuinely differ"))
-                  1)
+(defn run
+  "Returns an exit code. Separate from -main so tests and callers can exercise it
+  without terminating the JVM.
 
-              :else
-              (let [out (or (:out opts)
-                            (str "../feed-fusion/staging/" (:show opts)
-                                 "/" episode ".edn"))
-                    client (fs/ensure-login)
-                    result (gather opts client)]
-                (payload/validate result)
-                (when-not (:no-write? opts)
-                  (.mkdirs (io/file (.getParent (io/file out))))
-                  (spit out (with-out-str (pp/pprint result)))
-                  (when-let [copy (:copy-to opts)]
-                    (spit copy (pr-str result)))
-                  (println "wrote:" out)
-                  (when (:copy-to opts) (println "wrote:" (:copy-to opts))))
-                (when-not (:quiet? opts)
-                  (println "status :" (:status result) "| pending" (:pending result))
-                  (println "checks :" (pr-str (:checks result)))
-                  (println "counts :" {:links (count (:links result))
-                                       :members (count (:links-members result))
-                                       :tags (count (:tags result))
-                                       :sponsors (count (:sponsors result))})
-                  (println "overrides:" (count (get-in result [:provenance :overrides]))))
-                0))))))))
+  Only argument and validation failures are caught and turned into an exit code;
+  genuine bugs are left to throw, because a stack trace is the honest output."
+  [args]
+  (try
+    (let [opts (parse-args args)]
+      (cond
+        (:help? opts) (do (usage) 0)
+        (:check opts) (check-mode opts)
+        (:episode opts) (build-mode opts (as-long (:episode opts)))
+        :else (fail 1 "error: --episode is required")))
+    (catch clojure.lang.ExceptionInfo e
+      (let [data (ex-data e)]
+        (if (:problems data)
+          (apply fail 1 (concat [(str "error: " (.getMessage e))]
+                                (map (fn [p] (str "  - " (:problem p))) (:problems data))))
+          (fail 1 (str "error: " (.getMessage e))
+                "run with --help for usage"))))))
 
 (defn -main [& args]
   (System/exit (run args)))

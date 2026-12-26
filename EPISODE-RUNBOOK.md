@@ -505,6 +505,51 @@ Validation is strict: unknown status throws; minutes must be exactly
 0/15/30/45 (never rounded). 687 sat at Private on both feeds until the
 2026-10-04 go-live (21:15 PT), when both flipped to `:public`.
 
+## 7b. Staging record (`/tmp/data`) — build it, then check it
+
+The payload feed-fusion reads is produced by a repo command, never by a
+hand-edited script. It writes a durable record plus the `/tmp/data` copy:
+
+```bash
+clojure -M -m noblepayne.stage \
+  --episode 699 \
+  --doc https://h.docs.lol/<doc> \
+  --lup-guid <guid> --adfree-guid <guid> \
+  --ads-csv       "…/Linux Unplugged 699 (Ads) Ads.csv" \
+  --chapters-lup  "…/Linux Unplugged 699 (Ads) Chapters.csv" \
+  --chapters-adfree "…/Linux Unplugged 699 (Premium) Chapters.csv"
+# => feed-fusion/staging/lup/699.edn  +  /tmp/data
+```
+
+**Paths are checked against `--episode`.** A CSV whose filename carries a
+different number is refused before anything is read. That guard exists because
+698's Ads CSV was once cloned into 699 and nearly retimed the sponsor read.
+
+**If you correct an editor CSV**, do not edit it silently. Pass the original:
+
+```bash
+  --chapters-lup-source "…/Linux Unplugged 699 (Ads) Chapters.csv" \
+  --override-note "why the pushed value differs"
+```
+
+The deviation is derived into `:provenance,:overrides` with the source row
+quoted, so the record explains itself to whoever reads it next.
+
+**Check before trusting an old record** (it exits non-zero on drift):
+
+```bash
+clojure -M -m noblepayne.stage --check feed-fusion/staging/lup/699.edn
+# => no drift: … matches the feed
+```
+
+It compares chapter titles and times, link counts and published state against
+the live feed. A record that disagrees with Fireside is stale, not authoritative
+— rebuild it.
+
+Every record carries `:provenance`: generator repo + sha, doc hash, per-input
+sha256, live feed status, and the override list. `feed-fusion/staging/README.md`
+documents the schema.
+
 ## 8. Verification gates (after EVERY step)
 
 - Never trust a 302. Every write fn re-reads (`attach-mp3!`, `schedule-episode!`,
