@@ -1193,15 +1193,15 @@
   ;; so the reader moved here with a loud failure mode.
   (testing "reads status and publish time as integers"
     (is (= {:status :public :publish-at [2026 12 20 3 0]}
-           (f/schedule-from-page (schedule-form "1")))))
+           (f/schedule-from-page (schedule-form "1") "x"))))
   (testing "private episodes read back as :private"
-    (is (= :private (:status (f/schedule-from-page (schedule-form "0"))))))
+    (is (= :private (:status (f/schedule-from-page (schedule-form "0") "x")))))
   (testing "a missing select throws instead of returning partial data"
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Could not read schedule fields"
                           (f/schedule-from-page (page-of "<form></form>")))))
   (testing "an unknown status value throws"
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Unknown episode status"
-                          (f/schedule-from-page (schedule-form "9"))))))
+                          (f/schedule-from-page (schedule-form "9") "x")))))
 
 (deftest parsed-page-prints-as-edn-not-html-test
   ;; The trap itself, made executable: if this ever starts printing HTML, the
