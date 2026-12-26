@@ -108,3 +108,23 @@
         (.delete f))))
   (testing "a missing file is empty, not an exception"
     (is (= [] (stage/load-ad-slots "/nonexistent/ads.csv")))))
+
+(deftest podcast-constants-test
+  (testing "the slugs are real strings, not unbound vars"
+    ;; A global rename once rewrote these to (def x x), leaving Var$Unbound in
+    ;; every request. Nothing complained: the reads failed and the record
+    ;; quietly became :preliminary. Asserting the type is cheap insurance.
+    (is (string? stage/lup-podcast))
+    (is (string? stage/adfree-podcast))
+    (is (= "linuxunplugged" stage/lup-podcast))
+    (is (= "adfree" stage/adfree-podcast))))
+
+(deftest read-or-fail-test
+  (testing "a successful read passes through"
+    (is (= 11 (stage/read-or-fail "links" (fn [] 11)))))
+  (testing "a failed read throws with what could not be read"
+    ;; The guard against a staged episode silently becoming a :preliminary
+    ;; record with no links, audio or sponsors.
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"could not read the link count"
+                          (stage/read-or-fail "the link count"
+                                              (fn [] (throw (ex-info "status: 404" {}))))))))

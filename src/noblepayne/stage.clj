@@ -60,8 +60,8 @@
    "--check"               :check
    "--repo"                :repo})
 
-(def ^:private lup-podcast lup-podcast)
-(def ^:private adfree-podcast adfree-podcast)
+(def lup-podcast "linuxunplugged")
+(def adfree-podcast "adfree")
 
 (def ^:private switch-flags
   {"--allow-mismatch" :allow-mismatch?
@@ -204,6 +204,18 @@
 (defn- safe [f]
   (try (f) (catch Exception e {:error (.getMessage e)})))
 
+(defn read-or-fail
+  "Read from Fireside, or abort.
+
+  A swallowed read once turned a fully staged episode into a `:preliminary`
+  payload with no links, audio or sponsors, and then wrote it over a correct
+  record. A loud failure costs a rerun; a quiet one costs trust in every record."
+  [what f]
+  (try (f)
+       (catch Exception e
+         (throw (ex-info (str "could not read " what " from Fireside: " (.getMessage e))
+                         {:read what} e)))))
+
 (defn enrich-sponsor [client pins s]
   (let [sid (safe #(fs/sponsor-guid-by-title {:client client
                                               :podcast lup-podcast
@@ -256,21 +268,21 @@
         ad-slots (load-ad-slots (:ads-csv opts))
         chap-lup (csv-chapters (:chapters-lup opts))
         chap-adf (csv-chapters (:chapters-adfree opts))
-        sched-lup (safe #(fs/episode-schedule client lup-podcast (:lup-guid opts)))
-        sched-adf (safe #(fs/episode-schedule client adfree-podcast (:adfree-guid opts)))
+        sched-lup (read-or-fail "the LUP schedule" #(fs/episode-schedule client lup-podcast (:lup-guid opts)))
+        sched-adf (read-or-fail "the ad-free schedule" #(fs/episode-schedule client adfree-podcast (:adfree-guid opts)))
         published {:lup (= :public (:status sched-lup))
                    :adfree (= :public (:status sched-adf))}
-        spons (safe #(fs/fetch-sponsorship-ids client lup-podcast (:lup-guid opts)))
+        spons (read-or-fail "sponsorships" #(fs/fetch-sponsorship-ids client lup-podcast (:lup-guid opts)))
         by-name (if (vector? spons) (into {} (map (juxt :sponsor identity) spons)) {})
         sponsors* (mapv (fn [s] (if-let [r (get by-name (:name s))]
                                   (assoc s :campaign (:campaign r)
                                          :timecode (:timecode_str r))
                                   s))
                         sponsors)
-        mp3-lup (safe #(fs/mp3-status {:client client :podcast lup-podcast
-                                       :episode-guid (:lup-guid opts)}))
-        mp3-adf (safe #(fs/mp3-status {:client client :podcast adfree-podcast
-                                       :episode-guid (:adfree-guid opts)}))
+        mp3-lup (read-or-fail "the LUP mp3 status" #(fs/mp3-status {:client client :podcast lup-podcast
+                                                                    :episode-guid (:lup-guid opts)}))
+        mp3-adf (read-or-fail "the ad-free mp3 status" #(fs/mp3-status {:client client :podcast adfree-podcast
+                                                                        :episode-guid (:adfree-guid opts)}))
         audio {:lup {:status (audio-state mp3-lup)}
                :adfree {:status (audio-state mp3-adf)}}
         source-rows (when (:chapters-lup-source opts)
@@ -308,12 +320,12 @@
                   :chapters {:lup (vec chap-lup) :adfree (vec chap-adf)}
                   :audio audio
                   :doc-count (count (:links show))
-                  :feed-lup (safe #(fs/fetch-link-count {:client client
-                                                         :podcast lup-podcast
-                                                         :episode-guid (:lup-guid opts)}))
-                  :feed-adfree (safe #(fs/fetch-link-count {:client client
-                                                            :podcast adfree-podcast
-                                                            :episode-guid (:adfree-guid opts)}))
+                  :feed-lup (read-or-fail "the LUP link count" #(fs/fetch-link-count {:client client
+                                                                                      :podcast lup-podcast
+                                                                                      :episode-guid (:lup-guid opts)}))
+                  :feed-adfree (read-or-fail "the ad-free link count" #(fs/fetch-link-count {:client client
+                                                                                             :podcast adfree-podcast
+                                                                                             :episode-guid (:adfree-guid opts)}))
                   :doc-sponsors (count (:sponsors show))
                   :ads-csv? (.exists (io/file (:ads-csv opts)))
                   :named-slots (->> ad-slots (map :name)
@@ -393,8 +405,9 @@
         (fn [k pod guid]
           ;; both feeds carry the same :scope :show set
           (let [expected (count (:links record))
-                actual (safe #(fs/fetch-link-count {:client client :podcast pod
-                                                    :episode-guid guid}))]
+                actual (read-or-fail "a link count" #(fs/fetch-link-count
+                                                      {:client client :podcast pod
+                                                       :episode-guid guid}))]
             (when (and (number? actual) (not= expected actual))
               [(format "%s: record has %d links, feed has %d" k expected actual)])))
         published-drift
@@ -469,7 +482,12 @@
                      ["pass --allow-mismatch if the filenames genuinely differ"]))
 
       :else
-      (let [out (or (:out opts)
+      (let [_ (when-not (:chapters-lup-source opts)
+                (binding [*out* *err*]
+                  (println (str "warning: no --chapters-lup-source given. If these chapters "
+                                "were corrected by hand, this record cannot say how — pass the "
+                                "editor's original CSV so the deviation lands in :overrides."))))
+            out (or (:out opts)
                     (str "../feed-fusion/staging/" (:show opts) "/" episode ".edn"))
             result (gather opts (fs/ensure-login))]
         (payload/validate result)
